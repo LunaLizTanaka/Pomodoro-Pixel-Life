@@ -72,3 +72,8 @@ Ao concluir novas pesquisas relevantes para Pomodoro Pixel Life, adicionar os ac
 - [assets/wardrobe/README.md](../wardrobe/README.md) — estrutura de pastas e política de importação de modelos/peças 3D.
 - [assets/wardrobe/manifests/wardrobe-assets.json](../wardrobe/manifests/wardrobe-assets.json) — catálogo inicial em JSON com fontes, formatos, licenças e status de importação.
 - Estado atual: os recursos estão catalogados, mas os binários ainda não foram baixados nem adicionados. O manifesto marca esses itens como `external`; o guarda-roupa deve listar como instalados apenas arquivos locais validados.
+
+
+## Correção da seleção de modelos — decisão do usuário
+
+Os modelos Quaternius anteriormente listados não correspondem às referências artísticas e não devem ser usados como padrão visual ou conteúdo visual prioritário. Permanecem, no máximo, como exemplos técnicos de rig/modularidade. A prioridade para modelos e peças é anime 3D de alta qualidade, com VRoid Studio/VRM como referência de criação e compatibilidade, sempre verificando licenças por asset. A primeira personagem deve combinar rosto/cabelo/orelha élfica da primeira imagem com o vestuário e cabelo pastel elaborado da terceira.
