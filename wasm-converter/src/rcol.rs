@@ -23,16 +23,25 @@ const USAGE_NORMAL: u8 = 1;
 const USAGE_UV: u8 = 2;
 const USAGE_TANGENT: u8 = 5;
 
+const MAX_VERTICES_PER_MESH: usize = 1_000_000;
+const MAX_INDICES_PER_MESH: usize = 6_000_000;
+
 fn u32_at(data: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
+    let Some(end) = at.checked_add(4) else { return 0 };
+    let Some(bytes) = data.get(at..end) else { return 0 };
+    u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
 }
 
 fn i16_at(data: &[u8], at: usize) -> i16 {
-    i16::from_le_bytes([data[at], data[at + 1]])
+    let Some(end) = at.checked_add(2) else { return 0 };
+    let Some(bytes) = data.get(at..end) else { return 0 };
+    i16::from_le_bytes([bytes[0], bytes[1]])
 }
 
 fn f32_at(data: &[u8], at: usize) -> f32 {
-    f32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
+    let Some(end) = at.checked_add(4) else { return 0.0 };
+    let Some(bytes) = data.get(at..end) else { return 0.0 };
+    f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
 }
 
 pub struct Rcol<'a> {
@@ -52,8 +61,10 @@ impl<'a> Rcol<'a> {
         if internal > 8192 || external > 8192 {
             return None;
         }
-        let mut at = 20 + (external + internal) * 16;
-        if at + internal * 8 > data.len() {
+        let key_bytes = external.checked_add(internal)?.checked_mul(16)?;
+        let mut at = 20usize.checked_add(key_bytes)?;
+        let table_bytes = internal.checked_mul(8)?;
+        if at.checked_add(table_bytes)? > data.len() {
             return None;
         }
         let mut entries = Vec::with_capacity(internal);
@@ -72,7 +83,8 @@ impl<'a> Rcol<'a> {
 
     pub fn chunk(&self, index: usize) -> Option<&'a [u8]> {
         let (position, size) = *self.entries.get(index)?;
-        self.data.get(position..position + size)
+        let end = position.checked_add(size)?;
+        self.data.get(position..end)
     }
 
     pub fn tag(&self, index: usize) -> Option<&'a [u8]> {
@@ -83,7 +95,7 @@ impl<'a> Rcol<'a> {
 /// `0x1000000N` names the chunk `N` places after `base`; anything else is null.
 fn chunk_ref(value: u32, base: usize) -> Option<usize> {
     if value != 0 && value & 0xF000_0000 == 0x1000_0000 {
-        Some(base + (value & 0x0FFF_FFFF) as usize)
+        base.checked_add((value & 0x0FFF_FFFF) as usize)
     } else {
         None
     }
@@ -151,8 +163,12 @@ fn parse_vbuf(
     byte_offset: usize,
     wanted: usize,
 ) -> Option<Vertices> {
-    let payload = chunk.get(16 + byte_offset..)?;
-    let count = wanted.min(payload.len() / stride);
+    if stride == 0 {
+        return None;
+    }
+    let payload_start = 16usize.checked_add(byte_offset)?;
+    let payload = chunk.get(payload_start..)?;
+    let count = wanted.min(payload.len() / stride).min(MAX_VERTICES_PER_MESH);
     if count == 0 {
         return None;
     }
@@ -161,8 +177,9 @@ fn parse_vbuf(
     for i in 0..count {
         let base = i * stride;
         for element in elements {
-            let at = base + element.offset;
-            if at + element.size > payload.len() {
+            let Some(at) = base.checked_add(element.offset) else { continue };
+            let Some(element_end) = at.checked_add(element.size) else { continue };
+            if element_end > payload.len() {
                 continue;
             }
             match element.usage {
@@ -195,7 +212,7 @@ fn parse_vbuf(
                             f32_at(payload, at + 4),
                             f32_at(payload, at + 8),
                         ]);
-                    } else {
+                    } else if element.size >= 3 {
                         out.normals.push([
                             unit_byte(payload[at]),
                             unit_byte(payload[at + 1]),
@@ -206,7 +223,7 @@ fn parse_vbuf(
                 USAGE_UV if element.usage_index == 0 => {
                     if element.size >= 8 {
                         out.uvs.push([f32_at(payload, at), f32_at(payload, at + 4)]);
-                    } else {
+                    } else if element.size >= 4 {
                         out.uvs.push([
                             i16_at(payload, at) as f32 / 32767.0,
                             i16_at(payload, at + 2) as f32 / 32767.0,
@@ -220,7 +237,7 @@ fn parse_vbuf(
                             f32_at(payload, at + 4),
                             f32_at(payload, at + 8),
                         ]);
-                    } else {
+                    } else if element.size >= 3 {
                         out.tangents.push([
                             unit_byte(payload[at]),
                             unit_byte(payload[at + 1]),
@@ -256,6 +273,9 @@ fn parse_ibuf(chunk: &[u8], offset: usize, wanted: usize) -> Vec<u32> {
     let delta = u32_at(chunk, 8) & 1 != 0;
     let payload = &chunk[16..];
     let total = payload.len() / 2;
+    if total > MAX_INDICES_PER_MESH {
+        return Vec::new();
+    }
     let mut all = Vec::with_capacity(total);
     let mut current = 0i64;
     for i in 0..total {
@@ -267,7 +287,7 @@ fn parse_ibuf(chunk: &[u8], offset: usize, wanted: usize) -> Vec<u32> {
         }
         all.push(current.max(0) as u32);
     }
-    let end = (offset + wanted).min(all.len());
+    let end = offset.checked_add(wanted).unwrap_or(usize::MAX).min(all.len());
     if offset >= end {
         return Vec::new();
     }
@@ -284,7 +304,8 @@ pub fn material_textures(chunk: &[u8]) -> Vec<(u32, u64)> {
     let Some(base) = base else {
         return Vec::new();
     };
-    if base + 16 > chunk.len() {
+    let Some(header_end) = base.checked_add(16) else { return Vec::new() };
+    if header_end > chunk.len() {
         return Vec::new();
     }
     let count = u32_at(chunk, base + 12) as usize;
@@ -294,15 +315,18 @@ pub fn material_textures(chunk: &[u8]) -> Vec<(u32, u64)> {
 
     let mut out = Vec::new();
     for i in 0..count {
-        let at = base + 16 + i * 16;
-        if at + 16 > chunk.len() {
+        let Some(relative) = i.checked_mul(16) else { break };
+        let Some(at) = header_end.checked_add(relative) else { break };
+        let Some(entry_end) = at.checked_add(16) else { break };
+        if entry_end > chunk.len() {
             break;
         }
         let name = u32_at(chunk, at);
         let kind = u32_at(chunk, at + 4) & 0xFFFF;
         let entries = u32_at(chunk, at + 8);
-        let value_at = base + u32_at(chunk, at + 12) as usize;
-        if kind != 4 || entries != 4 || value_at + 16 > chunk.len() {
+        let Some(value_at) = base.checked_add(u32_at(chunk, at + 12) as usize) else { continue };
+        let Some(value_end) = value_at.checked_add(16) else { continue };
+        if kind != 4 || entries != 4 || value_end > chunk.len() {
             continue;
         }
         let mut instance = [0u8; 8];
@@ -388,10 +412,11 @@ fn read_mesh_list(
         }
         let size = u32_at(chunk, at) as usize;
         at += 4;
-        let Some(entry) = chunk.get(at..at + size) else {
+        let Some(entry_end) = at.checked_add(size) else { break };
+        let Some(entry) = chunk.get(at..entry_end) else {
             break;
         };
-        at += size;
+        at = entry_end;
         if entry.len() < 20 {
             continue;
         }
@@ -511,7 +536,13 @@ fn diffuse_palette(rcol: &Rcol) -> Vec<u64> {
 /// pointing *up* the image -- that is, along `-dP/dv`. Accumulating `dP/dv` per
 /// triangle and comparing gives `w` without having to trust a convention.
 fn tangent_handedness(vertices: &Vertices, indices: &[u32]) -> Vec<f32> {
-    if vertices.tangents.is_empty() || vertices.uvs.is_empty() || vertices.normals.is_empty() {
+    if vertices.tangents.is_empty()
+        || vertices.uvs.is_empty()
+        || vertices.normals.is_empty()
+        || vertices.tangents.len() != vertices.positions.len()
+        || vertices.uvs.len() != vertices.positions.len()
+        || vertices.normals.len() != vertices.positions.len()
+    {
         return Vec::new();
     }
     let mut accum = vec![[0f32; 3]; vertices.positions.len()];
@@ -521,6 +552,9 @@ fn tangent_handedness(vertices: &Vertices, indices: &[u32]) -> Vec<f32> {
             triangle[1] as usize,
             triangle[2] as usize,
         );
+        if a >= vertices.positions.len() || b >= vertices.positions.len() || c >= vertices.positions.len() {
+            continue;
+        }
         let (pa, pb, pc) = (
             vertices.positions[a],
             vertices.positions[b],
