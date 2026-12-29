@@ -1,148 +1,105 @@
-# Auditoria técnica — importação de móveis do The Sims 4
+# The Sims 4 CC — estrutura, conversão e integração
 
-Data da auditoria: 2026-12-29  
-Branch analisada: `feat/life-sim-browser-mvp`
+Atualizado em 29/12/2026. Branch de trabalho: `feat/life-sim-browser-mvp`.
 
-## Escopo e evidências
+## Escopo da investigação
 
-Foram inspecionados o leitor DBPF, a biblioteca/importação de CC, o worker de conversão, o carregamento e posicionamento de móveis, o preview Three.js e oito pacotes presentes em `public/assets/furniture/custom-cc/`.
+A análise foi feita sobre o conversor Rust/WebAssembly real em `wasm-converter/`, a integração TypeScript/Three.js e oito pacotes de CC que já pertencem ao projeto, em `public/assets/furniture/custom-cc/`.
 
-Pacotes analisados:
+Os oito arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `IMG`, catálogo `COBJ`, definição `OBJD`, footprint `FTPT`, slots `RSLT`, tabelas de strings e outros dados. Tamanho e contagem variam por pacote; o inventário inicial está registrado acima no histórico desta auditoria.
 
-| Arquivo | Tamanho | Recursos DBPF | IMG | MODL | MLOD |
-|---|---:|---:|---:|---:|---:|
-| LUCK.[Jul-101]Cute Star Pillow1.package | 3.16 MB | 69 | 14 | 1 | 3 |
-| LUCK.[Jul-104]Cute Kitty Single Bed.package | 2.01 MB | 43 | 6 | 1 | 3 |
-| LUCK.[Jul-107]Cute Kitty Cabinet.package | 1.12 MB | 45 | 6 | 1 | 3 |
-| LUCK.[Jul-110]Cabinet with door curtain.package | 6.74 MB | 80 | 27 | 1 | 1 |
-| LUCK.[Jul-111]Bedside table with bow tie.package | 0.86 MB | 61 | 12 | 1 | 1 |
-| LUCK.[Jul-112]Cute wall lamp.package | 3.22 MB | 51 | 8 | 1 | 3 |
-| LUCK.[Jul-113]Circular photo frame.package | 3.24 MB | 81 | 18 | 1 | 3 |
-| LUCK.[Jul-114]Hanging cloth on the wall.package | 3.45 MB | 67 | 14 | 1 | 1 |
+**Importante:** DBPF é um contêiner/indexador de recursos. O objeto não é um único modelo 3D. A definição de catálogo, a definição do objeto, os recursos geométricos, materiais/texturas, slots e footprint precisam ser relacionados pelas chaves de recurso.
 
-Todos os oito arquivos têm assinatura DBPF e versão 2.1. Os registros de modelo e textura são comprimidos com marcador `0x5A42` (zlib). Os pacotes também contêm recursos de catálogo/definição, footprint, slots, rig e tabelas de strings. Portanto, não são simplesmente malhas e imagens independentes.
+## Relações de recursos que o jogo precisa respeitar
 
-> Esta auditoria confirma a estrutura dos índices e os tamanhos dos recursos. Ela não afirma que os payloads binários de todas as malhas foram decodificados e comparados visualmente: isso exige executar e instrumentar o conversor WASM com os arquivos reais.
+### Catálogo e definição
 
-## Diagnóstico do pipeline atual
+- `COBJ` (`0x319E4F1D`) descreve a entrada de catálogo e guarda propriedades de Build/Buy como flags de colocação, conjunto de tipos de slot, tamanho de decoração de slot e cores de swatch.
+- `OBJD` (`0xC0DB5AE7`) é uma tabela de propriedades com offsets relativos aos valores. Ela liga a entrada do objeto aos recursos de modelo, rig, slots, footprint, componentes, tuning e variante de material.
+- O vínculo entre uma swatch de `COBJ` e a sua definição `OBJD` é feito pelo instance ID. O código não deve combinar registros diferentes por posição no arquivo ou nome de pacote.
+- O TGI completo é `(type, group, instance)`. O instance dentro de TGI serializado em ordem ITG tem as duas metades de 32 bits trocadas em relação à chave do índice DBPF; o parser precisa normalizá-lo antes de resolver recursos.
 
-### 1. DBPF não é ZIP e não é GLB
+### Modelo e materiais
 
-O DBPF contém um cabeçalho, payloads de recursos possivelmente comprimidos e um índice que liga cada recurso à chave `(type, group, instance)`. A leitura do índice só identifica os recursos; não reconstrói o objeto.
+- `MODL` fornece a descrição/associação de níveis de detalhe; `MLOD` contém grupos de geometria.
+- RCOL relaciona os grupos às estruturas de formato de vértice, buffers e índices (`VRTF`, `VBUF`, `IBUF`) e aos materiais.
+- Referências internas de RCOL são relativas ao chunk que as contém. Grupos podem compartilhar buffers; offsets e contagens precisam ser limitados e validados.
+- Materiais usam referências a recursos; a comparação apenas por instance ID é insuficiente.
+- As referências de textura também precisam preservar type e group. Para TGI ITG, a normalização do instance precede a comparação com o índice DBPF.
+- O conversor suporta um conjunto delimitado de imagens e formatos comprimidos. ATI2/BC5 agora é reconhecido como mapa normal de dois canais. Isso não equivale a afirmar suporte universal a todos os formatos de textura do jogo, estados de material ou recolors.
 
-O código `src/game/dbpf.ts` é explicitamente um leitor de inventário: valida o cabeçalho/índice, mas não descompacta nem interpreta payloads. Além disso, o rótulo de `MODL`/ `MLOD` como “malha” é simplificado demais: `MODL` pode ser um descritor de LOD e os chunks RCOL referenciam buffers, formatos de vértice, índices e materiais.
+### Footprints e slots
 
-### 2. A conversão precisa reconstruir a rede de recursos RCOL
+- `FTPT` pode conter polígonos de footprint/roteamento ou apontar para outro recurso de footprint por TGI. Esse recurso referenciado pode estar no próprio pacote ou em conteúdo/base game externo.
+- `RSLT` descreve categorias/contagens de slots; a definição `OBJD` referencia o recurso de slot que pertence ao objeto.
+- Quando um footprint é um template externo não presente no pacote, o cliente não deve usar o footprint de outro objeto como substituto. Usa uma aproximação por bounding box até que a dependência seja resolvida.
+- A colisão atualmente usa o AABB do polígono de footprint quando ele está disponível, não a simulação completa de polígonos/roteamento do jogo original.
 
-Um objeto Build/Buy pode relacionar:
-- `MODL`: descritor de modelo/LOD;
-- `MLOD`: grupos de malha por LOD;
-- `VRTF`, `VBUF`, `IBUF`: formato, vértices e índices;
-- `MATD` e `MTST`: materiais e estados/conjuntos de materiais;
-- `IMG`: texturas, incluindo diffuse e mapas auxiliares;
-- `OBJD`, `COBJ` e dados associados: definição e catálogo;
-- `FTPT`: footprint/área de ocupação;
-- `RSLT`/slot data: pontos de encaixe;
-- `LITE`: propriedades de iluminação, quando presentes.
+## Problemas corrigidos nesta rodada
 
-Uma falha em resolver referências RCOL, fatias de buffers, índices ou vínculos de material pode gerar triângulos espúrios, peças ausentes, cores erradas ou objetos visualmente “explodidos”.
+1. **Leitura do catálogo recente:** os arquivos testados usam COBJ versão 26, CatalogCommon versão 11 e AuralProperties versão 5. O parser agora entende o layout específico de v3, v4 e v5; v3 tem instance de ambience + override (9 bytes), v4 tem 1 byte e v5 tem 2 bytes. A leitura anterior avançava o cursor pelo comprimento errado e deslocava os flags de colocação.
+2. **Dados de posicionamento:** a leitura COBJ agora preserva registros por swatch, incluindo flags, SlotTypeSet e SlotDecoSize; não combina flags de vários registros com OR.
+3. **OBJD:** foi adicionado parser da tabela de propriedades, para preservar model/rig/slot/footprint/tuning/components/materialVariant/price/environment score e ligar as entradas de catálogo pela instance ID.
+4. **Seleção de modelo:** o conversor usa as referências de modelo contidas em OBJD quando elas estão disponíveis, evitando converter malhas desconectadas do objeto.
+5. **Footprint:** os recursos FTPT são preservados individualmente por chave, com suas referências a templates. A integração tenta resolver os encadeamentos referenciados pelo OBJD e evita substituir uma dependência externa por footprint sem relação.
+6. **Materiais:** o parser compara os recursos por chave completa e normaliza o instance dos TGI ITG. Foi adicionado teste para impedir regressão.
+7. **Texturas:** foi adicionado suporte ATI2/BC5 como normal map, mantendo o tratamento de canal necessário para conversão em glTF.
+8. **Integração no jogo:** o GLB é armazenado junto de um manifesto JSON no IndexedDB. O jogo passou a preservar escala relativa/origem X/Z em vez de inferir uma escala pelo nome do arquivo. Há pontos de ancoragem de piso, parede, teto e superfície; itens de parede/teto não bloqueiam a caminhada.
 
-### 3. Riscos conhecidos de decodificação que precisam de testes explícitos
+## Verificação com o corpus do projeto
 
-A documentação técnica de formatos e o projeto independente `sims-package2glb` descrevem armadilhas específicas do TS4:
-- As referências de chunks RCOL são relativas ao chunk que as contém; tratá-las como offsets absolutos liga chunks errados.
-- Vários grupos de malha podem compartilhar os mesmos VBUF/IBUF. É necessário recortar a fatia de cada grupo com offsets e contagens corretos.
-- O buffer de índices usa codificação delta; deve ser reconstruído antes de extrair a fatia de cada grupo.
-- Posições de vértice usam componentes homogêneos (x, y, z, w), não apenas XYZ simples.
-- Texturas TS4 com assinatura DST5 não devem ser decodificadas como DXT5 comum: a disposição de planos alpha/cor é diferente e produz ruído/colorização incorreta se ignorada.
-- Normal maps precisam preservar canais e convenção de orientação; o canal verde DirectX pode precisar ser invertido ao exportar para glTF.
-- O material default pode apontar para fora do pacote. Recolors podem trazer materiais/texturas adicionais, portanto seguir apenas o material default pode produzir objeto sem textura.
+A suíte Rust inclui:
+- leitura COBJ e OBJD dos oito pacotes;
+- associação entre COBJ e OBJD por instance;
+- verificação de referências a modelos em OBJD;
+- leitura de FTPT direto ou referências a templates;
+- conversão dos oito pacotes em GLB;
+- validação estrutural do GLB (magic, versão 2, tamanho, JSON, meshes, nodes e scenes);
+- testes unitários para offsets truncados, TGI normalizado, metadados e geometrias inválidas.
 
-Esses pontos são hipóteses técnicas prioritárias para conferir no código Rust/WASM real. Não se deve declarar que qualquer um deles é a causa comprovada de um glitch específico sem capturar o recurso e validar o resultado.
+A suíte TypeScript inclui testes de manifesto, associação COBJ/OBJD, resolução de footprint e fallback seguro. O resultado definitivo do CI deve ser consultado na execução que corresponde ao HEAD da branch.
 
-### 4. O posicionamento no jogo descarta semântica importante do objeto
+## O que já funciona no Pomodoro Pixel Life
 
-Em `src/game/game-app.ts`, `loadPlacedFurnitureRuntime()`:
-- carrega o primeiro `gltf.scene` sem metadados semânticos de objeto;
-- mede a bounding box e normaliza o maior eixo para um valor heurístico baseado no nome;
-- centraliza X/Z e alinha o menor Y ao chão;
-- aplica a mesma lógica para móveis de chão e objetos de parede.
+- Importação de `.package` e ZIP com pacotes.
+- Inventário DBPF no Worker e conversão em segundo plano para GLB via WASM.
+- Biblioteca local IndexedDB que guarda GLB e manifesto.
+- Preview e colocação no cômodo.
+- Categoria de ancoragem inicial inferida dos metadados de catálogo, controles de âncora e altura no modo Construção.
+- Footprint de piso é usado como origem para uma caixa de colisão aproximada quando a referência está disponível.
+- GLBs separados por instância de modelo; o conversor não junta modelos não relacionados na mesma cena.
 
-Isso é incompatível com alguns dos pacotes presentes. Luminária de parede, porta-retrato e tecido de parede não devem ser automaticamente colocados no piso. O nome do arquivo não é uma fonte confiável de categoria, escala, origem ou orientação. A normalização uniforme preserva proporções, mas pode destruir escala relativa e ponto de ancoragem esperados pelo autor.
+## Limitações que permanecem
 
-Também se calcula o collider como uma caixa alinhada aos eixos da cena a partir da bounding box. Isso é uma aproximação; não representa footprint poligonal, slots, recortes ou a orientação original do objeto.
+Isto ainda não é uma implementação do motor de objetos do The Sims 4. A conversão preserva e usa uma parte crescente da semântica de Build/Buy, mas o jogo não executa todo o sistema original.
 
-### 5. A biblioteca armazena somente GLB
+- **Swatches/recolors:** cores e identificadores de catálogo são preservados, mas a UI ainda não oferece uma troca confiável de material por swatch. Para isso, é necessário resolver corretamente MaterialVariant, MTST/estados e os vínculos de cada material à swatch.
+- **Slots:** as referências e os metadados de slot são preservados, mas não há ainda colocação por encaixe com transform e regras de compatibilidade como no jogo original.
+- **Footprint:** templates externos ao pacote não são baixados nem resolvidos automaticamente; usa-se bounding box segura em vez de footprint poligonal exato. Mesmo footprints locais ainda são aproximados para colisão pelo AABB.
+- **Interações/tuning:** o nome e identificador de tuning são metadados, não um script de interação. Sentar, dormir, abrir portas/gavetas, usar eletrodomésticos e animações requerem lógica equivalente própria no Pomodoro Pixel Life.
+- **LOD:** a conversão atual escolhe o grupo de modelo com maior número de vértices por instância para a representação GLB inicial; não há streaming automático de LOD por distância.
+- **Texturas:** formatos não reconhecidos, mapas auxiliares e estados de shader ainda podem exigir trabalho específico. Não se deve assumir suporte universal a DST5 ou a todos os formatos/estados apenas por um pacote ter sido convertido.
+- **Posicionamento:** a altura inicial de parede/teto/superfície e a posição na parede são pontos de partida para o Build Mode. A colocação livre com snapping em paredes, grade, alturas, superfícies e validação de footprint ainda precisa ser refinada.
+- **Semântica e dependências:** COBJ/OBJD/FTPT externos ou compartilhados podem apontar para recursos do jogo base ou outros pacotes. O browser não possui a instalação completa do The Sims 4 para resolver todo esse grafo automaticamente.
 
-`CcLibraryAssetRecord` persiste nome, origem e Blob GLB. Ela não persiste:
-- chaves DBPF e relação entre recursos;
-- LODs e grupo de malha selecionado;
-- variantes/recolors/swatch;
-- transform/origem/âncora e classe de posicionamento;
-- footprint e slots;
-- materiais/estados e mapa de dependências;
-- relatório de validação da conversão.
+## Próximas etapas técnicas recomendadas
 
-Depois da conversão, o jogo não tem como recuperar essas informações sem reabrir o pacote.
+1. Resolver dependências de footprint/slots por TGI em múltiplos pacotes selecionados e, quando não houver dados, exibir aviso claro e usar bounding box.
+2. Implementar geometria de colisão poligonal rotacionada e regras de superfície/parede, além da AABB atual.
+3. Mapear MaterialVariant, MTST, estados MATD, COBJ swatches e texturas para seleção efetiva de recolors na UI.
+4. Resolver LODs de distância e texturas auxiliares com orçamento de memória.
+5. Criar um catálogo de ações próprias do Pomodoro Pixel Life, mapeando tuning conhecido para comportamentos implementados (sem executar scripts do The Sims).
+6. Expandir a matriz de fixtures para pacotes com material default externo, swatches múltiplas, objetos de parede/teto e FTPT templates compartilhados.
 
-## Mudanças necessárias
-
-### Fase A — Instrumentação e classificação (antes de alterar o decodificador)
-
-1. Corrigir o inventário para classificar tipos relevantes (COBJ, OBJD, FTPT, RSLT, LITE, STBL, RIG, MATD/MTST, GEOM e IMG) em vez de mostrar tudo como desconhecido.
-2. Exportar um relatório local de diagnóstico por pacote: chaves, grupos, instâncias, compressão, tamanhos, recursos relacionados e avisos.
-3. No conversor WASM, emitir diagnósticos por etapa: DBPF, decompress, RCOL graph, mesh groups, LOD selection, material binding, texture decode, GLB validation.
-4. Guardar o relatório JSON junto ao GLB na biblioteca IndexedDB. Não enviar os arquivos para servidor.
-
-### Fase B — Corrigir a reconstrução 3D
-
-1. Validar resolução de referências relativas RCOL e detecção de ciclos/referências ausentes.
-2. Reconstruir buffers compartilhados e índices delta; validar todos os offsets/contagens contra os limites do buffer.
-3. Preservar normais, tangentes, UVs, winding, transformações homogêneas e grupos de material.
-4. Decodificar DST1/DST5/ATI2 e mipmaps conforme o formato real; mapear corretamente diffuse, normal, specular e demais mapas suportados.
-5. Resolver recolors por Object Catalog/OBJD e vínculos MATD/MTST, apresentando variantes selecionáveis em vez de misturá-las ou escolher arbitrariamente.
-6. Selecionar LOD apropriado e manter pelo menos LOD alto e LOD de distância quando disponíveis, se o custo de memória permitir.
-7. Validar GLB exportado: cenas, meshes, materiais, texturas, UVs, normais, bounding box e ausência de geometria não finita.
-
-### Fase C — Modelo de objeto e posicionamento
-
-Criar um manifesto de asset separado do GLB, por exemplo:
-- `category`: floor, wall, ceiling, surface/decor, modular;
-- `anchor`: floor-center, wall-back, ceiling, tabletop;
-- `sourceTransform`: origem, rotação e escala de referência;
-- `dimensions`: dimensões físicas em unidades do jogo;
-- `footprint`: polígono/caixa de ocupação;
-- `slots`: pontos de encaixe;
-- `variants`: materiais/swatches disponíveis;
-- `lods`: referências às malhas exportadas.
-
-O posicionador deve usar esse manifesto. Itens de parede precisam de modo de colocação em parede e altura/offset próprios; itens de superfície precisam de slots; itens de chão precisam respeitar footprint. A escala padrão deve preservar a escala de origem, oferecendo ajuste manual, e não inferir tamanho pelo nome.
-
-### Fase D — Testes de regressão com o corpus real
-
-Usar os oito pacotes deste diretório como corpus fixo local, sem redistribuir CC fora do repositório onde a usuária já os colocou. Para cada um:
-- gerar GLB e relatório;
-- abrir o GLB no preview;
-- verificar contagem de meshes, grupos, materiais e texturas;
-- comparar dimensões e orientação;
-- colocar no cômodo usando a âncora/categoria correta;
-- verificar footprint, colisão e restauração após reload.
-
-Adicionar também fixtures sintéticas para referências RCOL relativas, buffers compartilhados, índices delta, DST5, material default externo e objeto de parede.
-
-## Próxima etapa de implementação
-
-A prioridade é localizar e revisar o código-fonte Rust que gera `wasm/sims_converter.js`/WASM. O worker TypeScript apenas chama `convert_package_assets()`; não contém o parser real. Sem esse código e sem logs do conversor não é seguro corrigir o decoder no escuro.
-
-Em paralelo, o posicionador deve deixar de tratar todos os assets como móveis de chão. A classificação semântica precisa vir dos recursos do pacote, e não do nome do arquivo.
-
-## Referências técnicas
+## Referências de formato e implementação
 
 - The Sims 4 Modders Reference — DBPF: https://thesims4moddersreference.org/reference/dbpf-format/
 - The Sims 4 Modders Reference — File Types: https://thesims4moddersreference.org/reference/file-types/
 - Sims 4 Modding Archive (SimsEdit): https://github.com/SimsEdit/Sims-4-Modding-Docs
 - Mod The Sims — RCOL: https://modthesims.info/wiki.php?title=Sims_4%3ARCOL
 - Mod The Sims — MLOD: https://modthesims.info/wiki.php?title=Sims_4%3A0x01D10F34
+- Sims 4 Tools / s4pi: https://github.com/s4ptacle/Sims4Tools
+- Binary Templates for Sims 4: https://github.com/Llama-Logic/Binary-Templates
 - infinition/sims-package2glb (MIT): https://github.com/infinition/sims-package2glb
 
-O projeto `sims-package2glb` é uma referência independente útil para formatos e casos-limite, não uma prova de que seu código pode ser incorporado sem revisão. Antes de reutilizar código, conferir a licença MIT, preservar avisos e revisar compatibilidade e dependências. Assets extraídos continuam sujeitos à licença de seus criadores.
+O código s4pi/Sims4Tools foi usado como referência de formato, não incorporado ao projeto. Não foram copiados assets ou código GPL. O projeto MIT foi consultado como referência, sem incorporar código/arquivos nesta rodada. Os pacotes CC originais continuam sob os termos de seus criadores.
