@@ -16,6 +16,7 @@ export interface FurniturePlacement {
 }
 export interface WorldState {
   placedFurniture?: FurniturePlacement[];
+  hiddenDefaultFurniture?: string[];
   id: 'main'; day: number; minuteOfDay: number; speed: 1 | 2 | 4; paused: boolean;
   activeCharacterId?: string; currentActivity?: ActivityProgress; updatedAt: number;
 }
