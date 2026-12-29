@@ -18,6 +18,8 @@ pub struct Image {
     pub height: u32,
     /// Straight RGBA8, one byte per channel, row major from the top.
     pub pixels: Vec<u8>,
+    /// ATI2/BC5 stores the X and Y channels of a tangent-space normal directly.
+    pub bc5_normal: bool,
 }
 
 fn u32_at(data: &[u8], at: usize) -> u32 {
@@ -241,7 +243,37 @@ fn dds_header(width: u32, height: u32, fourcc: &[u8; 4], linear_size: u32) -> Ve
     dds
 }
 
-/// Decode mip level 0 of a DXT1/DXT5 DDS to RGBA8.
+
+/// Decode one BC4 channel (the component encoding used twice by ATI2/BC5).
+fn decode_bc4_channel(block: &[u8]) -> [u8; 16] {
+    let a0 = block[0];
+    let a1 = block[1];
+    let mut table = [0u8; 8];
+    table[0] = a0;
+    table[1] = a1;
+    if a0 > a1 {
+        for i in 1..7 {
+            table[i + 1] = (((7 - i) as u16 * a0 as u16 + i as u16 * a1 as u16) / 7) as u8;
+        }
+    } else {
+        for i in 1..5 {
+            table[i + 1] = (((5 - i) as u16 * a0 as u16 + i as u16 * a1 as u16) / 5) as u8;
+        }
+        table[6] = 0;
+        table[7] = 255;
+    }
+    let mut bits = 0u64;
+    for (i, byte) in block[2..8].iter().enumerate() {
+        bits |= (*byte as u64) << (8 * i);
+    }
+    let mut out = [0u8; 16];
+    for (i, value) in out.iter_mut().enumerate() {
+        *value = table[((bits >> (3 * i)) & 0x7) as usize];
+    }
+    out
+}
+
+/// Decode mip level 0 of a DXT1/DXT3/DXT5 or ATI2/BC5 DDS to RGBA8.
 pub fn decode(dds: &[u8]) -> Result<Image, String> {
     if dds.len() < 128 || dds.len() > MAX_TEXTURE_INPUT_BYTES || &dds[..4] != b"DDS " {
         return Err("no_dds_header".into());
@@ -259,10 +291,11 @@ pub fn decode(dds: &[u8]) -> Result<Image, String> {
     if dds.len() < 128 || &dds[..4] != b"DDS " {
         return Err("no_dds_header".into());
     }
-    let (dxt1, dxt3, dxt5) = match &dds[84..88] {
-        b"DXT1" => (true, false, false),
-        b"DXT3" => (false, true, false),
-        b"DXT5" | b"DXT4" => (false, false, true),
+    let (dxt1, dxt3, dxt5, bc5) = match &dds[84..88] {
+        b"DXT1" => (true, false, false, false),
+        b"DXT3" => (false, true, false, false),
+        b"DXT5" | b"DXT4" => (false, false, true, false),
+        b"ATI2" | b"BC5U" => (false, false, false, true),
         other => {
             return Err(format!(
                 "unsupported_format:{}",
@@ -290,6 +323,21 @@ pub fn decode(dds: &[u8]) -> Result<Image, String> {
                 break;
             }
             let block = &body[at..at + stride];
+
+            if bc5 {
+                let red = decode_bc4_channel(&block[..8]);
+                let green = decode_bc4_channel(&block[8..16]);
+                for py in 0..4u32 {
+                    for px in 0..4u32 {
+                        let (x, y) = (bx * 4 + px, by * 4 + py);
+                        if x >= width || y >= height { continue; }
+                        let slot = (py * 4 + px) as usize;
+                        let out = ((y * width + x) * 4) as usize;
+                        pixels[out..out + 4].copy_from_slice(&[red[slot], green[slot], 255, 255]);
+                    }
+                }
+                continue;
+            }
 
             let mut alpha = [255u8; 16];
             let colour_at = if dxt1 {
@@ -382,6 +430,7 @@ pub fn decode(dds: &[u8]) -> Result<Image, String> {
         width,
         height,
         pixels,
+        bc5_normal: bc5,
     })
 }
 
@@ -395,6 +444,7 @@ pub fn is_cutout(image: &Image) -> bool {
 /// A Sims normal map keeps its three colour channels nearly equal and centred
 /// on mid-grey; that is what tells it apart from a diffuse.
 pub fn is_normal_map(image: &Image) -> bool {
+    if image.bc5_normal { return true; }
     let mut spread = 0f32;
     let mut middle = 0f32;
     let mut seen = 0f32;
@@ -421,7 +471,8 @@ pub fn is_normal_map(image: &Image) -> bool {
 pub fn normal_map_to_rgb(image: &Image) -> Image {
     let mut pixels = vec![255u8; image.pixels.len()];
     for (src, dst) in image.pixels.chunks_exact(4).zip(pixels.chunks_exact_mut(4)) {
-        let x = (src[3] as f32 / 255.0) * 2.0 - 1.0;
+        let x_channel = if image.bc5_normal { src[0] } else { src[3] };
+        let x = (x_channel as f32 / 255.0) * 2.0 - 1.0;
         let y = 1.0 - (src[1] as f32 / 255.0) * 2.0;
         let z = (1.0 - x * x - y * y).max(0.0).sqrt();
         dst[0] = (((x + 1.0) * 127.5).round()).clamp(0.0, 255.0) as u8;
@@ -433,6 +484,7 @@ pub fn normal_map_to_rgb(image: &Image) -> Image {
         width: image.width,
         height: image.height,
         pixels,
+        bc5_normal: false,
     }
 }
 
@@ -495,6 +547,22 @@ mod memory_safety_tests {
         bytes[84..88].copy_from_slice(fourcc);
         bytes.extend_from_slice(body);
         bytes
+    }
+
+    #[test]
+    fn decodes_ati2_bc5_to_two_normal_channels() {
+        // Two identical BC4 blocks, each encoding a constant component.
+        let mut block = [0u8; 16];
+        block[0] = 255; block[1] = 0; // X = +1
+        block[8] = 128; block[9] = 127; // Y approximately 0
+        let bytes = dds_header(4, 4, b"ATI2", &block);
+        let image = decode(&bytes).expect("ATI2 normal texture");
+        assert!(image.bc5_normal);
+        assert!(is_normal_map(&image));
+        let rgb = normal_map_to_rgb(&image);
+        let pixel = &rgb.pixels[..4];
+        assert!(pixel[0] > 245);
+        assert!((pixel[1] as i16 - 128).abs() < 8);
     }
 
     #[test]
