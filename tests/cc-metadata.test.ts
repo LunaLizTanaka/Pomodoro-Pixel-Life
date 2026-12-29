@@ -138,6 +138,139 @@ describe('Sims 4 CC metadata', () => {
     });
   });
 
+  it('requires an explicit shared SlotTypeSet type for special placements', () => {
+    const parent = normalizeCcAssetManifest({
+      objectDefinitions: [{
+        instance: '00000000000000AA',
+        group: '00000000',
+        definition: {
+          slots: [{ instance: '0000000000000042', type: 'D3044521', group: '00000000' }]
+        }
+      }],
+      slotResources: [{
+        resourceKey: { instance: '0000000000000042', type: 'D3044521', group: '00000000' },
+        data: {
+          version: 8, routes: [], effects: [], inverseKinematicsTargets: [], cones: [],
+          containers: [{
+            slotNameHash: 1, boneNameHash: 2, slotSize: 0,
+            slotTypeSet: '00000000000000B2', slotDirectionLocked: true,
+            slotLegacyHash: 0, rotationRows: [1,0,0,0,1,0,0,0,1], position: [0,1,0]
+          }]
+        }
+      }],
+      slotTypeSets: [{
+        instance: '00000000000000B2', type: '3F163505', group: '80000000',
+        name: 'parent_special_slots', slotTypes: ['slot_RestaurantSignDecal'],
+        clientOnlyParenting: true, forceFullFootprintChecks: true
+      }]
+    });
+    const [slot] = getContainerSlots(parent);
+    const matchingItem = normalizeCcAssetManifest({
+      catalogEntries: [{
+        instance: '00000000000000CC', group: '00000000',
+        flagsHigh: 0, flagsLow: 0, slotTypeSet: '00000000000000C3', slotDecoSize: 0
+      }],
+      objectDefinitions: [{
+        instance: '00000000000000CC', group: '00000000',
+        definition: { tuning: 'sign_decal' }
+      }],
+      slotTypeSets: [{
+        instance: '00000000000000C3', type: '3F163505', group: '80000000',
+        name: 'item_sign_slot_rules', slotTypes: ['slot_RestaurantSignDecal'],
+        clientOnlyParenting: false, forceFullFootprintChecks: false
+      }]
+    });
+    const mismatchItem = normalizeCcAssetManifest({
+      catalogEntries: [{
+        instance: '00000000000000DD', group: '00000000',
+        flagsHigh: 0, flagsLow: 0, slotTypeSet: '00000000000000D4', slotDecoSize: 0
+      }],
+      objectDefinitions: [{
+        instance: '00000000000000DD', group: '00000000',
+        definition: { tuning: 'wall_hanging' }
+      }],
+      slotTypeSets: [{
+        instance: '00000000000000D4', type: '3F163505', group: '80000000',
+        name: 'item_other_rules', slotTypes: ['slot_WallDeco'],
+        clientOnlyParenting: false, forceFullFootprintChecks: false
+      }]
+    });
+    expect(slot.slotTypeSetResolved).toBe(true);
+    expect(getSlotCompatibility(slot, matchingItem)).toMatchObject({
+      compatible: true, mode: 'explicit-type', reason: 'explicit-type-match',
+      matchedSlotTypes: ['slot_RestaurantSignDecal'],
+      clientOnlyParenting: true, forceFullFootprintChecks: true
+    });
+    expect(getSlotCompatibility(slot, mismatchItem)).toMatchObject({
+      compatible: false, reason: 'type-set-mismatch'
+    });
+  });
+
+  it('uses SlotDecoSize only for the generic decoration slot family', () => {
+    const parent = normalizeCcAssetManifest({
+      objectDefinitions: [{
+        instance: '00000000000000AA', group: '00000000',
+        definition: { slots: [{ instance: '0000000000000042', type: 'D3044521', group: '00000000' }] }
+      }],
+      slotResources: [{
+        resourceKey: { instance: '0000000000000042', type: 'D3044521', group: '00000000' },
+        data: {
+          version: 8, routes: [], effects: [], inverseKinematicsTargets: [], cones: [],
+          containers: [{
+            slotNameHash: 1, boneNameHash: 2, slotSize: 2,
+            slotTypeSet: 'CDE60D543233D335', slotDirectionLocked: false,
+            slotLegacyHash: 0, rotationRows: [1,0,0,0,1,0,0,0,1], position: [0,1,0]
+          }]
+        }
+      }]
+    });
+    const [slot] = getContainerSlots(parent);
+    const smallDecoration = normalizeCcAssetManifest({
+      catalogEntries: [{
+        instance: '00000000000000CC', group: '00000000',
+        flagsHigh: 0, flagsLow: 0, slotTypeSet: '0000000000000000', slotDecoSize: 2
+      }],
+      objectDefinitions: [{ instance: '00000000000000CC', group: '00000000', definition: {} }]
+    });
+    const tooLarge = normalizeCcAssetManifest({
+      catalogEntries: [{
+        instance: '00000000000000DD', group: '00000000',
+        flagsHigh: 0, flagsLow: 0, slotTypeSet: '0000000000000000', slotDecoSize: 3
+      }],
+      objectDefinitions: [{ instance: '00000000000000DD', group: '00000000', definition: {} }]
+    });
+    expect(slot.slotTypeSetName).toBe('slotSet_Deco');
+    expect(getSlotCompatibility(slot, smallDecoration)).toMatchObject({
+      compatible: true, mode: 'generic-deco-size', reason: 'generic-size-match'
+    });
+    expect(getSlotCompatibility(slot, tooLarge)).toMatchObject({
+      compatible: false, reason: 'slot-size-too-small'
+    });
+  });
+
+  it('does not guess when a referenced custom slot type set is unavailable', () => {
+    const slot = {
+      resourceKey: { instance: '0000000000000042', type: 'D3044521', group: '00000000' },
+      resourceKeyId: 'D3044521:00000000:0000000000000042',
+      slotIndex: 0, slotNameHash: 1, slotSize: 3,
+      slotTypeSet: 'FFFFFFFFFFFFFFFF', slotTypeNames: [],
+      slotTypeSetResolved: false, slotDirectionLocked: false,
+      clientOnlyParenting: false, forceFullFootprintChecks: false,
+      position: [0,1,0] as [number,number,number],
+      rotationRows: [1,0,0,0,1,0,0,0,1]
+    };
+    const item = normalizeCcAssetManifest({
+      catalogEntries: [{
+        instance: '00000000000000CC', group: '00000000',
+        flagsHigh: 0, flagsLow: 0, slotTypeSet: 'EEEEEEEEEEEEEEEE', slotDecoSize: 2
+      }],
+      objectDefinitions: [{ instance: '00000000000000CC', group: '00000000', definition: {} }]
+    });
+    expect(getSlotCompatibility(slot, item)).toMatchObject({
+      compatible: false, reason: 'slot-type-unresolved'
+    });
+  });
+
   it('preserves container slot transforms and cone slot metadata', () => {
     const manifest = normalizeCcAssetManifest({
       slotResources: [{

@@ -426,7 +426,7 @@ const BUILTIN_SLOT_TYPE_SETS: Record<string, { name: string; slotTypes: string[]
   'F9252DE16F50AC9E': {
     name: 'objectSet_TvStandSnap2x1',
     slotTypes: [
-      'slot_TvStandSnap2x1_H', 'slot_BookcaseFloorSnap_H', 'slot_DresserSnap2x2_H',
+      'slot_TvStandSnap2x1_H', 'slot_BookcaseFloorSnap_H', 'slot_DresserSnap2x1_H',
       'slot_DresserTallSnap_H', 'slot_ShelfFloorSnap_H', 'slot_TableEndSnap_H',
       'slot_DeskSnap2x1_H', 'slot_TableCoffeeSnap_H'
     ],
