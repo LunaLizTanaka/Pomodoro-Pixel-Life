@@ -673,7 +673,10 @@ export function initializeCcLibrary(): void {
                 sourcePackageName: message.packageName,
                 createdAt: Date.now(),
                 glb: blob,
-                glbSize: blob.size
+                glbSize: blob.size,
+                manifest: normalizeCcAssetManifest(
+                  asset.manifest ? JSON.parse(asset.manifest) as unknown : undefined
+                )
               };
             });
             try {
