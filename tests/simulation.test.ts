@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {ACTIVITIES,advanceActivity,applyActivity,applyActivityEffects,createDefaultCharacter,createDefaultWorld,formatGameTime,startActivity,tickCharacter,tickWorld} from '../src/game/simulation';
+import {ACTIVITIES,advanceActivity,applyActivity,applyActivityEffects,createDefaultCharacter,createDefaultWorld,formatGameTime,restoreWorldAfterReload,startActivity,tickCharacter,tickWorld} from '../src/game/simulation';
 describe('life simulation core',()=>{
  it('awards XP to the right skills and applies needs',()=>{const before=createDefaultCharacter('Test','test-1');const result=applyActivity(before,'study');expect(result.character.skills.programming.xp).toBe(28);expect(result.character.skills.logic.xp).toBe(10);expect(result.character.needs.energy).toBeLessThan(before.needs.energy);expect(result.activity.duration).toBe(60);});
  it('levels skills at 100 XP',()=>{const c=createDefaultCharacter('Test','test-2');c.skills.creativity.xp=85;const result=applyActivity(c,'draw');expect(result.character.skills.creativity.level).toBe(2);expect(result.character.skills.creativity.xp).toBe(15);});
@@ -30,4 +30,20 @@ describe('life simulation core',()=>{
   expect(tickWorld(w,0)).toBe(w);
   expect(tickCharacter(c,Number.NaN)).toBe(c);
  });
+ it('restores movement after reopening a legacy save paused by the old Build Mode',()=>{
+  const legacy={...createDefaultWorld(),paused:true};
+  const restored=restoreWorldAfterReload(legacy);
+  expect(restored.paused).toBe(false);
+  expect(restored.buildModePreviousPaused).toBeUndefined();
+ });
+ it('restores the real pause state after reopening during the new Build Mode',()=>{
+  const unpausedBeforeBuild={...createDefaultWorld(),paused:true,buildModePreviousPaused:false};
+  const restored=restoreWorldAfterReload(unpausedBeforeBuild);
+  expect(restored.paused).toBe(false);
+  expect(restored.buildModePreviousPaused).toBeUndefined();
+
+  const pausedBeforeBuild={...createDefaultWorld(),paused:true,buildModePreviousPaused:true};
+  expect(restoreWorldAfterReload(pausedBeforeBuild).paused).toBe(true);
+ });
+
 });
