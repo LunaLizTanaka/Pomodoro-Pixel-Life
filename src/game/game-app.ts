@@ -204,29 +204,24 @@ export class GameApp{
  private onDeleteCcAsset=(event:Event):void=>{
   const detail=(event as CustomEvent<{assetId?:string;placementIds?:string[]}>).detail;
   if(!detail?.assetId)return;
-  const ids=new Set(detail.placementIds??[]);
-  const selectedRuntime=this.selectedPlacedFurnitureId
-   ?this.placedFurniture.get(this.selectedPlacedFurnitureId)
-   :undefined;
-  for(const [id,runtime] of this.placedFurniture){
-   if(runtime.assetId!==detail.assetId&&!ids.has(id))continue;
-   this.scene.remove(runtime.root);
-   runtime.root.traverse(object=>{
-    if(!(object instanceof THREE.Mesh))return;
-    object.geometry.dispose();
-    for(const material of (Array.isArray(object.material)?object.material:[object.material])){
-     for(const value of Object.values(material))if(value instanceof THREE.Texture)value.dispose();
-     material.dispose();
-    }
-   });
-   this.placedFurniture.delete(id);
+  const roots=new Set(detail.placementIds??[]);
+  for(const placement of this.world.placedFurniture??[]){
+   if(placement.assetId===detail.assetId)roots.add(placement.id);
   }
-  this.world={...this.world,placedFurniture:(this.world.placedFurniture??[]).filter(item=>item.assetId!==detail.assetId),updatedAt:Date.now()};
-  if(this.selectedPlacedFurnitureId&&(ids.has(this.selectedPlacedFurnitureId)||selectedRuntime?.assetId===detail.assetId)){
+  const ids=this.collectFurnitureRemovalIds(roots);
+  this.disposePlacedFurniture(ids);
+  this.world={
+   ...this.world,
+   placedFurniture:(this.world.placedFurniture??[]).filter(item=>
+    !ids.has(item.id)&&item.assetId!==detail.assetId
+   ),
+   updatedAt:Date.now()
+  };
+  if(this.selectedPlacedFurnitureId&&ids.has(this.selectedPlacedFurnitureId)){
    this.selectedPlacedFurnitureId=null;this.selected=null;this.pendingActivityId=null;this.clearMovement();this.drawActions();
   }
   this.refreshTargets();this.drawRoomFurniture();void this.saveWorld();
-  this.say('Móvel excluído da biblioteca e removido dos cômodos.');
+  this.say('Móvel excluído da biblioteca; os objetos encaixados nele também foram removidos do cômodo.');
  };
  private onPointerDown=(event:PointerEvent):void=>{this.dragStart={x:event.clientX,y:event.clientY};};
  private onPointerUp=(event:PointerEvent):void=>{
@@ -703,25 +698,57 @@ export class GameApp{
   this.say('Móvel padrão removido do cômodo.');
  }
 
- private async removeSelectedFurniture():Promise<void>{
-  const id=this.selectedPlacedFurnitureId;if(!id)return;
-  const runtime=this.placedFurniture.get(id);
-  if(runtime){
-   this.scene.remove(runtime.root);
+ private collectFurnitureRemovalIds(roots:Iterable<string>):Set<string>{
+  const ids=new Set(roots);
+  let changed=true;
+  while(changed){
+   changed=false;
+   for(const placement of this.world.placedFurniture??[]){
+    if(placement.parentFurnitureId&&ids.has(placement.parentFurnitureId)&&!ids.has(placement.id)){
+     ids.add(placement.id);changed=true;
+    }
+   }
+  }
+  return ids;
+ }
+
+ private disposePlacedFurniture(ids:Set<string>):void{
+  const runtimes=[...ids].map(id=>this.placedFurniture.get(id)).filter(
+   (runtime):runtime is PlacedFurnitureRuntime=>!!runtime
+  );
+  // Detach roots first so parent traversal cannot dispose a child twice.
+  for(const runtime of runtimes)runtime.root.parent?.remove(runtime.root);
+  const geometries=new Set<THREE.BufferGeometry>();
+  const materials=new Set<THREE.Material>();
+  const textures=new Set<THREE.Texture>();
+  for(const runtime of runtimes){
    runtime.root.traverse(object=>{
     if(!(object instanceof THREE.Mesh))return;
-    object.geometry.dispose();
+    geometries.add(object.geometry);
     for(const material of (Array.isArray(object.material)?object.material:[object.material])){
-     for(const value of Object.values(material))if(value instanceof THREE.Texture)value.dispose();
-     material.dispose();
+     materials.add(material);
+     for(const value of Object.values(material)){
+      if(value instanceof THREE.Texture)textures.add(value);
+     }
     }
    });
-   this.placedFurniture.delete(id);
   }
+  for(const texture of textures)texture.dispose();
+  for(const material of materials)material.dispose();
+  for(const geometry of geometries)geometry.dispose();
+  for(const id of ids)this.placedFurniture.delete(id);
+ }
+
+ private async removeSelectedFurniture():Promise<void>{
+  const id=this.selectedPlacedFurnitureId;if(!id)return;
+  const ids=this.collectFurnitureRemovalIds([id]);
+  this.disposePlacedFurniture(ids);
   this.selectedPlacedFurnitureId=null;this.selected=null;this.refreshTargets();
-  await this.saveFurniturePlacements((this.world.placedFurniture??[]).filter(item=>item.id!==id));
+  await this.saveFurniturePlacements((this.world.placedFurniture??[]).filter(item=>!ids.has(item.id)));
   this.drawActions();
-  this.say('Móvel removido do cômodo. O modelo continua salvo na Biblioteca de CC.');
+  this.say(ids.size>1
+   ?'Móvel e '+(ids.size-1)+' objeto(s) encaixado(s) removidos do cômodo.'
+   :'Móvel removido do cômodo. O modelo continua salvo na Biblioteca de CC.');
  }
 
  private toggleBuildMode():void{
