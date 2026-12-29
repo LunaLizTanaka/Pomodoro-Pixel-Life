@@ -13,7 +13,7 @@ const EXPECTED_GIT_BLOB_SHA1 = '0e5235f9a7972fbcbceb74960479b208c27a8707';
 const FORCE = process.argv.includes('--force');
 
 function gitBlobSha1(bytes) {
-  const header = Buffer.from(`blob ${bytes.length}\\0`, 'utf8');
+  const header = Buffer.from(`blob ${bytes.length}\0`, 'utf8');
   return createHash('sha1').update(header).update(bytes).digest('hex');
 }
 
