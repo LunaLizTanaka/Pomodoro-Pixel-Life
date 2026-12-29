@@ -10,4 +10,24 @@ describe('life simulation core',()=>{
  it('requires elapsed time to finish an activity',()=>{const w=startActivity(createDefaultWorld(),'sleep'),half=advanceActivity(w,60);expect(half.world.currentActivity?.remainingMinutes).toBe(60);expect(half.completed).toBeUndefined();const done=advanceActivity(half.world,60);expect(done.world.currentActivity).toBeUndefined();expect(done.completed?.id).toBe('sleep');});
  it('prevents overlapping or unknown tasks',()=>{const w=startActivity(createDefaultWorld(),'study');expect(()=>startActivity(w,'draw')).toThrow('Já existe uma atividade');expect(()=>startActivity(createDefaultWorld(),'wrong')).toThrow('Atividade desconhecida');});
  it('keeps activity reward function explicit',()=>{const c=createDefaultCharacter('Test','test-5'),result=applyActivityEffects(c,'study');expect(result.character.skills.programming.xp).toBe(28);expect(result.character.needs.energy).toBe(c.needs.energy-7);expect(ACTIVITIES.study.duration).toBe(60);});
+ it('adds hygiene, gardening and music activities',()=>{
+  expect(ACTIVITIES.shower.duration).toBe(25);
+  expect(ACTIVITIES.shower.effects.hygiene).toBe(42);
+  expect(ACTIVITIES.garden.skillRewards?.gardening).toBe(18);
+  expect(ACTIVITIES.music.skillRewards?.music).toBe(15);
+ });
+ it('awards XP only when a timed activity completes',()=>{
+  const c=createDefaultCharacter('Test','test-6'),w=startActivity(createDefaultWorld(),'garden');
+  const half=advanceActivity(w,20);
+  expect(half.completed).toBeUndefined();
+  expect(c.skills.gardening.xp).toBe(0);
+  const done=advanceActivity(half.world,15);
+  expect(done.completed?.id).toBe('garden');
+  expect(applyActivityEffects(c,'garden').character.skills.gardening.xp).toBe(18);
+ });
+ it('does not advance simulation for invalid elapsed time',()=>{
+  const w=createDefaultWorld(),c=createDefaultCharacter('Test','test-7');
+  expect(tickWorld(w,0)).toBe(w);
+  expect(tickCharacter(c,Number.NaN)).toBe(c);
+ });
 });
