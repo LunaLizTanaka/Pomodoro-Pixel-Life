@@ -349,6 +349,7 @@ export function findPathAroundColliders(
         break;
       }
     }
+    if (furthest < cursor) return null;
     const waypoint = rawPoints[furthest];
     if (distance(currentPoint, waypoint) >= 0.025) waypoints.push(waypoint);
     currentPoint = waypoint;
