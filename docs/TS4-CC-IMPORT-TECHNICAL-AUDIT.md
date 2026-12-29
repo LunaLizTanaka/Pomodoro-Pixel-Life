@@ -14,7 +14,9 @@ Os oito arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `I
 
 ### Catálogo e definição
 
-- `COBJ` (`0x319E4F1D`) descreve a entrada de catálogo e guarda propriedades de Build/Buy como flags de colocação, conjunto de tipos de slot, tamanho de decoração de slot e cores de swatch.
+- `COBJ` (`0x319E4F1D`) descreve a entrada de catálogo e guarda propriedades de Build/Buy como flags de colocação, conjunto de tipos de slot, tamanho de decoração de slot, cores de swatch e uma chave fallback de objeto.
+- Para a classificação inicial, `PlacementFlagsLow & 0x08` indica anexação ao teto e `PlacementFlagsLow & 0x06` indica altura fixa/variável para anexação à parede. `0x100` é a regra de visibilidade com paredes baixadas, não a categoria de parede.
+- `SlotDecoSize` indica a classe de tamanho que o item pode ocupar em slots de superfície (0 = grande sem encaixe comum; 1 = pequeno; 2 = médio; 3 = grande decoração). Não deve ser usado como âncora padrão do próprio objeto.
 - `OBJD` (`0xC0DB5AE7`) é uma tabela de propriedades com offsets relativos aos valores. Ela liga a entrada do objeto aos recursos de modelo, rig, slots, footprint, componentes, tuning e variante de material.
 - O vínculo entre uma swatch de `COBJ` e a sua definição `OBJD` é feito pelo instance ID. O código não deve combinar registros diferentes por posição no arquivo ou nome de pacote.
 - O TGI completo é `(type, group, instance)`. O instance dentro de TGI serializado em ordem ITG tem as duas metades de 32 bits trocadas em relação à chave do índice DBPF; o parser precisa normalizá-lo antes de resolver recursos.
@@ -31,7 +33,9 @@ Os oito arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `I
 ### Footprints e slots
 
 - `FTPT` pode conter polígonos de footprint/roteamento ou apontar para outro recurso de footprint por TGI. Esse recurso referenciado pode estar no próprio pacote ou em conteúdo/base game externo.
-- `RSLT` descreve categorias/contagens de slots; a definição `OBJD` referencia o recurso de slot que pertence ao objeto.
+- `RSLT` contém arrays de rotas, recipientes (slots de superfície), efeitos, alvos de cinemática inversa e cones. Cada slot guarda hashes de nome/osso, transform 3D, e, quando é um recipiente, tamanho, SlotTypeSet, trava de direção e hash legado.
+- Os offsets de slot podem acrescentar posição/rotação para instâncias; estes arrays também são preservados.
+- A definição `OBJD` referencia o recurso de slot que pertence ao objeto.
 - Quando um footprint é um template externo não presente no pacote, o cliente não deve usar o footprint de outro objeto como substituto. Usa uma aproximação por bounding box até que a dependência seja resolvida.
 - A colisão atualmente usa o AABB do polígono de footprint quando ele está disponível, não a simulação completa de polígonos/roteamento do jogo original.
 
@@ -40,16 +44,18 @@ Os oito arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `I
 1. **Leitura do catálogo recente:** os arquivos testados usam COBJ versão 26, CatalogCommon versão 11 e AuralProperties versão 5. O parser agora entende o layout específico de v3, v4 e v5; v3 tem instance de ambience + override (9 bytes), v4 tem 1 byte e v5 tem 2 bytes. A leitura anterior avançava o cursor pelo comprimento errado e deslocava os flags de colocação.
 2. **Dados de posicionamento:** a leitura COBJ agora preserva registros por swatch, incluindo flags, SlotTypeSet e SlotDecoSize; não combina flags de vários registros com OR.
 3. **OBJD:** foi adicionado parser da tabela de propriedades, para preservar model/rig/slot/footprint/tuning/components/materialVariant/price/environment score e ligar as entradas de catálogo pela instance ID.
-4. **Seleção de modelo:** o conversor usa as referências de modelo contidas em OBJD quando elas estão disponíveis, evitando converter malhas desconectadas do objeto.
-5. **Footprint:** os recursos FTPT são preservados individualmente por chave, com suas referências a templates. A integração tenta resolver os encadeamentos referenciados pelo OBJD e evita substituir uma dependência externa por footprint sem relação.
-6. **Materiais:** o parser compara os recursos por chave completa e normaliza o instance dos TGI ITG. Foi adicionado teste para impedir regressão.
-7. **Texturas:** foi adicionado suporte ATI2/BC5 como normal map, mantendo o tratamento de canal necessário para conversão em glTF.
-8. **Integração no jogo:** o GLB é armazenado junto de um manifesto JSON no IndexedDB. O jogo passou a preservar escala relativa/origem X/Z em vez de inferir uma escala pelo nome do arquivo. Há pontos de ancoragem de piso, parede, teto e superfície; itens de parede/teto não bloqueiam a caminhada.
+4. **Slots RSLT:** o parser lê rotas, recipientes, efeitos, alvos IK, cones, transforms, slot size, SlotTypeSet, direction lock, hashes e offsets; totais são calculados a partir dos recursos efetivamente analisados.
+5. **Seleção de modelo:** o conversor usa as referências de modelo contidas em OBJD quando elas estão disponíveis, evitando converter malhas desconectadas do objeto.
+6. **Footprint:** os recursos FTPT são preservados individualmente por chave, com suas referências a templates. A integração tenta resolver os encadeamentos referenciados pelo OBJD e evita substituir uma dependência externa por footprint sem relação.
+7. **Materiais:** o parser compara os recursos por chave completa e normaliza o instance dos TGI ITG. Foi adicionado teste para impedir regressão.
+8. **Texturas:** foi adicionado suporte ATI2/BC5 como normal map, mantendo o tratamento de canal necessário para conversão em glTF.
+9. **Integração no jogo:** o GLB é armazenado junto de um manifesto JSON no IndexedDB. O jogo passou a preservar escala relativa/origem X/Z em vez de inferir uma escala pelo nome do arquivo. Há pontos de ancoragem de piso, parede, teto e superfície; itens de parede/teto não bloqueiam a caminhada.
 
 ## Verificação com o corpus do projeto
 
 A suíte Rust inclui:
 - leitura COBJ e OBJD dos oito pacotes;
+- fixture binária sintética de RSLT com recipiente e cone, incluindo seus offsets;
 - associação entre COBJ e OBJD por instance;
 - verificação de referências a modelos em OBJD;
 - leitura de FTPT direto ou referências a templates;
@@ -65,7 +71,9 @@ A suíte TypeScript inclui testes de manifesto, associação COBJ/OBJD, resoluç
 - Inventário DBPF no Worker e conversão em segundo plano para GLB via WASM.
 - Biblioteca local IndexedDB que guarda GLB e manifesto.
 - Preview e colocação no cômodo.
-- Categoria de ancoragem inicial inferida dos metadados de catálogo, controles de âncora e altura no modo Construção.
+- Categoria de ancoragem inicial inferida das flags documentadas do catálogo (parede/teto); `SlotDecoSize` é preservado em separado.
+- Controles de âncora e altura no modo Construção.
+- Dados RSLT preservados junto ao manifesto local, incluindo transform e classes de compatibilidade de slots.
 - Footprint de piso é usado como origem para uma caixa de colisão aproximada quando a referência está disponível.
 - GLBs separados por instância de modelo; o conversor não junta modelos não relacionados na mesma cena.
 
@@ -74,12 +82,12 @@ A suíte TypeScript inclui testes de manifesto, associação COBJ/OBJD, resoluç
 Isto ainda não é uma implementação do motor de objetos do The Sims 4. A conversão preserva e usa uma parte crescente da semântica de Build/Buy, mas o jogo não executa todo o sistema original.
 
 - **Swatches/recolors:** cores e identificadores de catálogo são preservados, mas a UI ainda não oferece uma troca confiável de material por swatch. Para isso, é necessário resolver corretamente MaterialVariant, MTST/estados e os vínculos de cada material à swatch.
-- **Slots:** as referências e os metadados de slot são preservados, mas não há ainda colocação por encaixe com transform e regras de compatibilidade como no jogo original.
+- **Slots:** as referências e os dados RSLT de slots são preservados, mas a colocação automática por encaixe ainda não está implementada. A UI não seleciona slot de superfície, não verifica o conjunto SlotTypeSet em conjunto com dependências DATA/XML e não mantém objetos-filhos parentados ao móvel recipiente quando este é movido. O parser dos offsets de instância é validado em fixture sintética; o corpus real ainda precisa de relatório por objeto para confirmar quais pacotes fornecem esses recursos.
 - **Footprint:** templates externos ao pacote não são baixados nem resolvidos automaticamente; usa-se bounding box segura em vez de footprint poligonal exato. Mesmo footprints locais ainda são aproximados para colisão pelo AABB.
 - **Interações/tuning:** o nome e identificador de tuning são metadados, não um script de interação. Sentar, dormir, abrir portas/gavetas, usar eletrodomésticos e animações requerem lógica equivalente própria no Pomodoro Pixel Life.
 - **LOD:** a conversão atual escolhe o grupo de modelo com maior número de vértices por instância para a representação GLB inicial; não há streaming automático de LOD por distância.
 - **Texturas:** formatos não reconhecidos, mapas auxiliares e estados de shader ainda podem exigir trabalho específico. Não se deve assumir suporte universal a DST5 ou a todos os formatos/estados apenas por um pacote ter sido convertido.
-- **Posicionamento:** a altura inicial de parede/teto/superfície e a posição na parede são pontos de partida para o Build Mode. A colocação livre com snapping em paredes, grade, alturas, superfícies e validação de footprint ainda precisa ser refinada.
+- **Posicionamento:** a altura inicial de parede/teto e a posição na parede são pontos de partida para o Build Mode. A opção manual de superfície usa offset editável, mas não cria um vínculo de encaixe com a mesa/prateleira. A colocação livre com snapping em paredes, grade, alturas, superfícies e validação de footprint ainda precisa ser refinada.
 - **Semântica e dependências:** COBJ/OBJD/FTPT externos ou compartilhados podem apontar para recursos do jogo base ou outros pacotes. O browser não possui a instalação completa do The Sims 4 para resolver todo esse grafo automaticamente.
 
 ## Próximas etapas técnicas recomendadas
