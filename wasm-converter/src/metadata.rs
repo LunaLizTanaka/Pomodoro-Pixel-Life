@@ -50,7 +50,19 @@ fn context_objects(data: &[u8]) -> Vec<&[u8]> {
     result
 }
 
-fn parse_catalog_flags(data: &[u8]) -> Option<(u32, u32)> {
+#[derive(Clone, Copy, Debug)]
+struct CatalogPlacement {
+    flags_high: u32,
+    flags_low: u32,
+    slot_type_set: u64,
+    slot_deco_size: u8,
+}
+
+fn u64_at(data: &[u8], at: usize) -> Option<u64> {
+    Some(u64::from_le_bytes(data.get(at..at.checked_add(8)?)?.try_into().ok()?))
+}
+
+fn parse_catalog_flags(data: &[u8]) -> Option<CatalogPlacement> {
     let mut at = 0usize;
     let object_version = u32_at(data, at)?; at += 4;
     if object_version > 26 { return None; }
@@ -94,8 +106,10 @@ fn parse_catalog_flags(data: &[u8]) -> Option<(u32, u32)> {
 
     if !skip(&mut at, 12, data.len()) { return None; } // three reserved words
     let high = u32_at(data, at)?; at += 4;
-    let low = u32_at(data, at)?;
-    Some((high, low))
+    let low = u32_at(data, at)?; at += 4;
+    let slot_type_set = u64_at(data, at)?; at += 8;
+    let slot_deco_size = u8_at(data, at)?;
+    Some(CatalogPlacement { flags_high: high, flags_low: low, slot_type_set, slot_deco_size })
 }
 
 #[derive(Default)]
@@ -187,21 +201,24 @@ fn collect_footprints(package: &Package) -> (Vec<Value>, Vec<Value>, Vec<Value>)
     (placement, routing, templates)
 }
 
-fn collect_catalog_flags(package: &Package) -> (u32, u32, usize) {
-    let mut high = 0u32;
-    let mut low = 0u32;
-    let mut parsed_count = 0usize;
+fn collect_catalog_flags(package: &Package) -> Vec<Value> {
+    let mut entries = Vec::new();
     for resource in package.resources.iter().filter(|r| r.kind == TYPE_COBJ) {
         // COBJ is a CTProductObject binary record, not one of the ContextData
         // wrapper resources (FTPT/RSLT). Its own version may equal 3, so trying
         // ContextData first can reinterpret the record header as wrapper data.
-        if let Some((item_high, item_low)) = parse_catalog_flags(&resource.data) {
-            high |= item_high;
-            low |= item_low;
-            parsed_count += 1;
+        if let Some(parsed) = parse_catalog_flags(&resource.data) {
+            entries.push(json!({
+                "instance": format!("{:016X}", resource.instance),
+                "group": format!("{:08X}", resource.group),
+                "flagsHigh": parsed.flags_high,
+                "flagsLow": parsed.flags_low,
+                "slotTypeSet": format!("{:016X}", parsed.slot_type_set),
+                "slotDecoSize": parsed.slot_deco_size
+            }));
         }
     }
-    (high, low, parsed_count)
+    entries
 }
 
 fn collect_slot_counts(package: &Package) -> Value {
@@ -229,11 +246,17 @@ fn collect_slot_counts(package: &Package) -> Value {
 
 pub fn extract(package: &Package) -> Value {
     let (placement, routing, templates) = collect_footprints(package);
-    let (placement_flags_high, placement_flags_low, catalog_records) = collect_catalog_flags(package);
+    let catalog_entries = collect_catalog_flags(package);
+    let first_catalog = catalog_entries.first();
+    let placement_flags_high = first_catalog.and_then(|entry| entry["flagsHigh"].as_u64()).unwrap_or(0) as u32;
+    let placement_flags_low = first_catalog.and_then(|entry| entry["flagsLow"].as_u64()).unwrap_or(0) as u32;
+    let slot_deco_size = first_catalog.and_then(|entry| entry["slotDecoSize"].as_u64()).unwrap_or(0) as u8;
     let anchor = if placement_flags_low & 0x0000_0008 != 0 {
         "ceiling"
     } else if placement_flags_low & (0x0000_0100 | 0x0000_0006) != 0 {
         "wall"
+    } else if slot_deco_size > 0 {
+        "surface"
     } else {
         "floor"
     };
@@ -242,7 +265,9 @@ pub fn extract(package: &Package) -> Value {
         "anchor": anchor,
         "placementFlagsHigh": placement_flags_high,
         "placementFlagsLow": placement_flags_low,
-        "catalogRecordsParsed": catalog_records,
+        "slotDecoSize": slot_deco_size,
+        "catalogEntries": catalog_entries,
+        "catalogRecordsParsed": catalog_entries.len(),
         "footprint": placement,
         "routingFootprint": routing,
         "footprintTemplates": templates,
@@ -321,6 +346,12 @@ mod tests {
             assert!(
                 manifest["catalogRecordsParsed"].as_u64().unwrap_or(0) > 0,
                 "{name}: expected at least one parsed COBJ catalog record"
+            );
+            eprintln!(
+                "CC PLACEMENT {} anchor={} flagsLow=0x{:08X} slotDecoSize={}",
+                name, manifest["anchor"].as_str().unwrap_or("unknown"),
+                manifest["placementFlagsLow"].as_u64().unwrap_or(0),
+                manifest["slotDecoSize"].as_u64().unwrap_or(0)
             );
         }
     }
