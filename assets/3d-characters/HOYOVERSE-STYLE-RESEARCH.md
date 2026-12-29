@@ -98,6 +98,63 @@ As três imagens anexadas nesta conversa passam a ser a referência visual prim�
 Não considerar uma base aprovada apenas por ser VRM/GLB ou gratuita. Avaliar close-up facial, silhueta do cabelo, deformação do corpo, qualidade das texturas, encaixe das roupas, expressões, licença e desempenho no navegador. Os modelos gratuitos servem como ponto de partida técnico; se não atingirem o padrão visual, devem ser substituídos ou retrabalhados com assets originais/licenciados.
 
 
+
+## Referências visuais enviadas pelo usuário — foco atual do primeiro personagem
+
+As imagens anexadas na conversa devem orientar a direção artística do primeiro personagem. Nesta etapa, priorizar a primeira e a terceira imagens. A imagem chibi permanece apenas como referência futura de variedade de proporções; não é o foco da primeira personagem.
+
+### Referência A — close-up da personagem de aparência élfica
+- Rosto anime delicado, queixo pequeno e traços discretos.
+- Olhos grandes azul-violeta com gradiente, reflexos e contorno bem definido.
+- Pele clara com blush suave e sombreamento delicado.
+- Cabelo loiro-bege com nuance rosada, volumoso, dividido em mechas sobrepostas; franja longa e laterais emoldurando o rosto.
+- Orelhas pontudas como referência de raça/espécie élfica.
+- Meta técnica: qualidade convincente em close-up, sobretudo olhos, rosto e cabelo; evitar cabelo como uma única massa lisa.
+
+### Referência B — personagem de cabelo rosa e roupa elaborada
+- Personagem anime de corpo inteiro, proporções estilizadas não-chibi.
+- Cabelo longo rosa pastel, com mechas e volume.
+- Vestido escuro com contraste preto/branco, mangas volumosas, babados, laços, botões e detalhes de acabamento.
+- Acessórios independentes: boina/chapéu, gargantilha, pingente, meias/perneiras, laços e sapatos.
+- Paleta pastel rosa/lilás com preto, branco e pequenos acentos dourados.
+- Meta técnica: sistema de roupas em camadas, acessórios removíveis e materiais diferentes para tecido, renda, metal, couro e cabelo.
+
+### Referência C — personagem chibi (secundária/futura)
+- Manter apenas como referência para uma futura opção de proporção corporal.
+- Não usar como padrão nem prioridade na primeira personagem.
+- A arquitetura deverá permitir proporções chibi sem obrigar todos os estilos ou raças a adotá-las.
+
+## Decisões de escopo atuais
+
+1. O primeiro protótipo visual deve focar em uma personagem original que combine a delicadeza facial/cabelo da Referência A com o nível de detalhe de cabelo e vestuário da Referência B.
+2. Priorizar corpo anime estilizado não-chibi.
+3. Orelhas élficas devem ser uma opção de raça/espécie, não uma característica fixa de todo personagem.
+4. Não reproduzir exatamente as personagens das imagens; usar características gerais como direção artística para um design original.
+5. O padrão de qualidade deve ser avaliado em duas escalas: close-up facial e corpo inteiro.
+6. Não aceitar uma base apenas por ser gratuita ou compatível com VRM/GLB: avaliar rosto, olhos, cabelo, rig, deformação, roupas, materiais, licença e desempenho.
+
+## Arquitetura de personalização de longo prazo
+
+Manter independentes quatro dimensões para evitar limitar o criador:
+
+- **Estilo visual:** anime detalhado, anime suave, anime estilizado, chibi e estilos futuros.
+- **Raça/espécie:** humana, elfa, meio-elfa, demônio, anjo e espécies futuras.
+- **Proporções corporais:** anime padrão, chibi e outras proporções.
+- **Peças e aparência:** rosto, olhos, cabelo, roupas, acessórios, cores, materiais e expressões.
+
+Essas dimensões devem ser combináveis quando houver compatibilidade técnica. Cada combinação precisa declarar compatibilidade de rig, proporção, cabeça/corpo e peças de roupa. Estilo visual não deve ser confundido com raça ou proporção.
+
+## Plano imediato
+
+1. Selecionar uma base 3D tecnicamente adequada para personagem anime não-chibi.
+2. Testar a qualidade do rosto e olhos em close-up.
+3. Testar cabelo em peças/mechas separadas e opções de cor.
+4. Prototipar orelhas élficas como peça substituível.
+5. Montar um conjunto de roupa gótica/alternativa com camadas e acessórios.
+6. Verificar rig, clipping, pesos, expressões e performance no navegador.
+7. Guardar configurações do personagem em JSON por IDs de peças, paletas e parâmetros.
+
+
 ## Próximos passos
 
 1. Receber imagens de referência do usuário e extrair características visuais (não copiar personagens/assets).
