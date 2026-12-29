@@ -3,6 +3,7 @@ mod glb;
 mod rcol;
 mod texture;
 mod convert;
+mod metadata;
 
 use wasm_bindgen::prelude::*;
 use js_sys::{Array, Object, Reflect, Uint8Array};
@@ -26,6 +27,24 @@ pub fn convert_package_assets(input: &[u8]) -> Result<Array, JsValue> {
         let data = Uint8Array::from(bytes.as_slice());
         Reflect::set(&item, &JsValue::from_str("name"), &JsValue::from_str(&name))?;
         Reflect::set(&item, &JsValue::from_str("glb"), &data)?;
+        output.push(&item);
+    }
+    Ok(output)
+}
+
+#[wasm_bindgen]
+pub fn convert_package_assets_with_metadata(input: &[u8]) -> Result<Array, JsValue> {
+    let assets = convert::convert_assets_with_metadata(input)
+        .map_err(|message| JsValue::from_str(&message))?;
+    let output = Array::new();
+    for (name, bytes, manifest) in assets {
+        let item = Object::new();
+        let data = Uint8Array::from(bytes.as_slice());
+        let manifest_json = serde_json::to_string(&manifest)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        Reflect::set(&item, &JsValue::from_str("name"), &JsValue::from_str(&name))?;
+        Reflect::set(&item, &JsValue::from_str("glb"), &data)?;
+        Reflect::set(&item, &JsValue::from_str("manifest"), &JsValue::from_str(&manifest_json))?;
         output.push(&item);
     }
     Ok(output)
