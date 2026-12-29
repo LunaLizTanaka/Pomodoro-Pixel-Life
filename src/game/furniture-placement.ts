@@ -6,6 +6,10 @@ export function clampFurniturePosition(x: number, z: number): FurniturePosition 
   return { x: Math.max(-3.15, Math.min(3.15, x)), z: Math.max(-2.85, Math.min(2.65, z)) };
 }
 
+export function clampFurnitureLocalPosition(x: number, z: number): FurniturePosition {
+  return { x: Math.max(-20, Math.min(20, x)), z: Math.max(-20, Math.min(20, z)) };
+}
+
 export function normalizeFurnitureRotation(rotation: number): number {
   const fullTurn = Math.PI * 2;
   return ((rotation + Math.PI) % fullTurn + fullTurn) % fullTurn - Math.PI;
@@ -31,14 +35,20 @@ export function normalizeFurniturePlacements(value: unknown): FurniturePlacement
         typeof item.assetId !== 'string' || !item.assetId || item.assetId.length > 120 ||
         typeof item.name !== 'string' || !Number.isFinite(item.x) ||
         !Number.isFinite(item.z) || !Number.isFinite(item.rotation) || seen.has(item.id)) continue;
-    const position = clampFurniturePosition(item.x as number, item.z as number);
     const anchors: FurnitureAnchor[] = ['floor', 'wall', 'ceiling', 'surface'];
-    const anchor = typeof item.anchor === 'string' && anchors.includes(item.anchor as FurnitureAnchor)
-      ? item.anchor as FurnitureAnchor : undefined;
-    const y = Number.isFinite(item.y) ? clampFurnitureHeight(item.y as number) : undefined;
     const parentFurnitureId = typeof item.parentFurnitureId === 'string' &&
       item.parentFurnitureId.length > 0 && item.parentFurnitureId.length <= 120 &&
       item.parentFurnitureId !== item.id ? item.parentFurnitureId : undefined;
+    const position = parentFurnitureId
+      ? clampFurnitureLocalPosition(item.x as number, item.z as number)
+      : clampFurniturePosition(item.x as number, item.z as number);
+    const anchor = typeof item.anchor === 'string' && anchors.includes(item.anchor as FurnitureAnchor)
+      ? item.anchor as FurnitureAnchor : undefined;
+    const y = Number.isFinite(item.y)
+      ? (parentFurnitureId
+        ? Math.max(-10, Math.min(10, item.y as number))
+        : clampFurnitureHeight(item.y as number))
+      : undefined;
     const parentSlotResourceKey = parentFurnitureId &&
       typeof item.parentSlotResourceKey === 'string' && item.parentSlotResourceKey.length <= 100
       ? item.parentSlotResourceKey : undefined;
