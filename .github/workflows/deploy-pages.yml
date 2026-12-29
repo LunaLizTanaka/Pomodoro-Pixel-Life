@@ -34,7 +34,7 @@ jobs:
       - name: Install wasm-pack
         uses: jetli/wasm-pack-action@v0.4.0
         with:
-          version: 'latest'
+          version: 'v0.15.2'
       - name: Test Sims CC converter core
         run: cargo test --manifest-path wasm-converter/Cargo.toml
       - name: Build Sims CC converter for browser
