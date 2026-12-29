@@ -8,7 +8,7 @@ import type {LoadedAvatar} from './vrm-loader';
 import type {CharacterRecord,FurnitureAnchor,FurnitureInteractionId,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
 import {findNearestWalkablePoint,findPathAroundColliders,moveWithFurnitureCollisions,ROOM_WALK_BOUNDS,type Collider2D} from './collision';
 import {clampFurnitureHeight,clampFurnitureLocalPosition,clampFurniturePosition,clampFurnitureScale,collectAttachedFurnitureIds,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
-import {defaultAnchorHeight,getContainerSlots,getManifestAnchor,getManifestSlotDecoSize,getPlacementFootprint,normalizeCcAssetManifest,type CcAssetManifest, type ResolvedContainerSlot} from './cc-metadata';
+import {defaultAnchorHeight,getContainerSlots,getManifestAnchor,getManifestSlotDecoSize,getPlacementFootprint,getSlotCompatibility,normalizeCcAssetManifest,type CcAssetManifest, type ResolvedContainerSlot, type SlotCompatibility} from './cc-metadata';
 
 const MAX_FILE_BYTES=100*1024*1024;
 
@@ -442,16 +442,18 @@ export class GameApp{
   return true;
  }
 
- private findAvailableContainerSlot(parentId:string,parent:PlacedFurnitureRuntime,itemManifest:CcAssetManifest):ResolvedContainerSlot|null{
-  const itemSize=getManifestSlotDecoSize(itemManifest);
-  if(itemSize<=0)return null;
+ private findAvailableContainerSlot(
+  parentId:string,parent:PlacedFurnitureRuntime,itemManifest:CcAssetManifest
+ ):{slot:ResolvedContainerSlot;compatibility:SlotCompatibility}|null{
   const occupied=new Set((this.world.placedFurniture??[])
    .filter(item=>item.parentFurnitureId===parentId&&item.parentSlotResourceKey!==undefined&&item.parentSlotIndex!==undefined)
    .map(item=>item.parentSlotResourceKey+':'+item.parentSlotIndex));
-  return getContainerSlots(parent.manifest).find(slot=>
-   slot.slotSize>0&&slot.slotSize>=itemSize&&
-   !occupied.has(slot.resourceKeyId+':'+slot.slotIndex)
-  )??null;
+  for(const slot of getContainerSlots(parent.manifest)){
+   if(occupied.has(slot.resourceKeyId+':'+slot.slotIndex))continue;
+   const compatibility=getSlotCompatibility(slot,itemManifest);
+   if(compatibility.compatible)return {slot,compatibility};
+  }
+  return null;
  }
 
  private async placeCcAsset(assetId:string,name:string):Promise<void>{
@@ -464,9 +466,11 @@ export class GameApp{
    const anchor=getManifestAnchor(manifest);
    const selectedParentId=this.selectedPlacedFurnitureId;
    const parent=selectedParentId?this.placedFurniture.get(selectedParentId):undefined;
-   const containerSlot=selectedParentId&&parent
+   const resolvedSlot=selectedParentId&&parent
     ?this.findAvailableContainerSlot(selectedParentId,parent,manifest)
     :null;
+   const containerSlot=resolvedSlot?.slot??null;
+   const compatibility=resolvedSlot?.compatibility;
    const index=this.placedFurniture.size;
    const gridSlot=clampFurniturePosition(-.95+(index%4)*.62,-.45+(Math.floor(index/4)%4)*.62);
    let x=gridSlot.x;
@@ -486,7 +490,12 @@ export class GameApp{
      parentFurnitureId:selectedParentId,
      parentSlotResourceKey:containerSlot.resourceKeyId,
      parentSlotIndex:containerSlot.slotIndex,
-     slotRotationRows:containerSlot.rotationRows
+     slotRotationRows:containerSlot.rotationRows,
+     parentSlotDirectionLocked:containerSlot.slotDirectionLocked,
+     ...(compatibility?.mode?{parentSlotMatchMode:compatibility.mode}:{}),
+     parentSlotTypeSet:containerSlot.slotTypeSet,
+     parentSlotClientOnlyParenting:containerSlot.clientOnlyParenting,
+     parentSlotForceFullFootprintChecks:containerSlot.forceFullFootprintChecks
     }: {})
    };
    const loaded=await this.loadPlacedFurnitureRuntime(placement);
@@ -496,9 +505,12 @@ export class GameApp{
    this.refreshTargets();this.drawRoomFurniture();this.drawActions();
    await this.saveWorld();
    if(containerSlot&&parent){
-    this.say(name+' foi encaixado em '+parent.name+' usando um slot de superfície compatível por tamanho. O recipiente continua selecionado para adicionar outras decorações.');
-   }else if(parent&&getManifestSlotDecoSize(manifest)>0){
-    this.say('Não encontrei um slot livre de tamanho compatível em '+parent.name+'. O item foi colocado no cômodo.');
+    this.say(name+' foi encaixado em '+parent.name+
+     (compatibility?.mode==='explicit-type'?' por compatibilidade de SlotTypeSet.':' por tamanho em um slot de decoração genérica.')+
+     (compatibility?.forceFullFootprintChecks?' O conjunto original solicita validação completa de footprint; essa regra ainda está em implementação.':'')+
+     ' O recipiente continua selecionado para adicionar outras decorações.');
+   }else if(parent){
+    this.say('Não foi possível confirmar um slot livre compatível por SlotTypeSet em '+parent.name+'. O objeto foi colocado separadamente no cômodo, sem um encaixe presumido.');
    }else{
     this.say(name+' foi colocado usando a categoria de posicionamento '+anchor+'.');
    }
@@ -673,6 +685,10 @@ export class GameApp{
   const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
   const runtime=current?this.placedFurniture.get(current.id):undefined;
   if(!current||!runtime)return;
+  if(current.parentFurnitureId&&current.parentSlotDirectionLocked){
+   this.say('A orientação deste slot está bloqueada pelo móvel recipiente.',true);
+   return;
+  }
   const rotation=normalizeFurnitureRotation(current.rotation+amount);
   this.applyPlacementRotation(runtime.root,{...current,rotation},
    current.parentFurnitureId?this.placedFurniture.get(current.parentFurnitureId):undefined);

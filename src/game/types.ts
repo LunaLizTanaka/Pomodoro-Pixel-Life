@@ -19,6 +19,11 @@ export interface FurniturePlacement {
   parentSlotResourceKey?: string;
   parentSlotIndex?: number;
   slotRotationRows?: number[];
+  parentSlotDirectionLocked?: boolean;
+  parentSlotMatchMode?: 'explicit-type' | 'generic-deco-size';
+  parentSlotTypeSet?: string;
+  parentSlotClientOnlyParenting?: boolean;
+  parentSlotForceFullFootprintChecks?: boolean;
   /** Full local/world orientation used after detaching a rotated surface item. */
   worldRotationQuaternion?: number[];
 }

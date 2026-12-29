@@ -59,6 +59,18 @@ export function normalizeFurniturePlacements(value: unknown): FurniturePlacement
       Array.isArray(item.slotRotationRows) && item.slotRotationRows.length === 9 &&
       item.slotRotationRows.every(Number.isFinite)
       ? item.slotRotationRows.map(Number) : undefined;
+    const parentSlotDirectionLocked = parentSlotIndex !== undefined &&
+      item.parentSlotDirectionLocked === true ? true : undefined;
+    const parentSlotMatchMode = parentSlotIndex !== undefined &&
+      (item.parentSlotMatchMode === 'explicit-type' || item.parentSlotMatchMode === 'generic-deco-size')
+      ? item.parentSlotMatchMode : undefined;
+    const parentSlotTypeSet = parentSlotIndex !== undefined &&
+      typeof item.parentSlotTypeSet === 'string' && item.parentSlotTypeSet.length <= 16
+      ? item.parentSlotTypeSet : undefined;
+    const parentSlotClientOnlyParenting = parentSlotIndex !== undefined &&
+      typeof item.parentSlotClientOnlyParenting === 'boolean' ? item.parentSlotClientOnlyParenting : undefined;
+    const parentSlotForceFullFootprintChecks = parentSlotIndex !== undefined &&
+      typeof item.parentSlotForceFullFootprintChecks === 'boolean' ? item.parentSlotForceFullFootprintChecks : undefined;
     const worldRotationQuaternion = Array.isArray(item.worldRotationQuaternion) &&
       item.worldRotationQuaternion.length === 4 && item.worldRotationQuaternion.every(Number.isFinite)
       ? item.worldRotationQuaternion.map(Number) : undefined;
@@ -74,7 +86,13 @@ export function normalizeFurniturePlacements(value: unknown): FurniturePlacement
       ...(anchor ? { anchor } : {}),
       ...(y !== undefined ? { y } : {}),
       ...(parentFurnitureId && parentSlotResourceKey && parentSlotIndex !== undefined && slotRotationRows
-        ? { parentFurnitureId, parentSlotResourceKey, parentSlotIndex, slotRotationRows } : {}),
+        ? { parentFurnitureId, parentSlotResourceKey, parentSlotIndex, slotRotationRows,
+            ...(parentSlotDirectionLocked !== undefined ? { parentSlotDirectionLocked } : {}),
+            ...(parentSlotMatchMode ? { parentSlotMatchMode } : {}),
+            ...(parentSlotTypeSet ? { parentSlotTypeSet } : {}),
+            ...(parentSlotClientOnlyParenting !== undefined ? { parentSlotClientOnlyParenting } : {}),
+            ...(parentSlotForceFullFootprintChecks !== undefined ? { parentSlotForceFullFootprintChecks } : {}) }
+        : {}),
       ...(worldRotationQuaternion ? { worldRotationQuaternion } : {})
     });
     seen.add(item.id);
