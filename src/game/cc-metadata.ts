@@ -413,6 +413,14 @@ const BUILTIN_SLOT_TYPE_SETS: Record<string, { name: string; slotTypes: string[]
     clientOnlyParenting: true,
     forceFullFootprintChecks: true
   },
+  '951FCCE89B8976E4': {
+    name: 'objectSet_BedSingle',
+    slotTypes: [
+      'slot_BedBunk_BedSingle_Parallel',
+      'slot_BedBunk_BedSingle_PerpendicularE',
+      'slot_BedBunk_BedSingle_PerpendicularW'
+    ]
+  },
   '00CA83C27D44F0E1': {
     name: 'objectSet_ShelfFloorSnap',
     slotTypes: [
