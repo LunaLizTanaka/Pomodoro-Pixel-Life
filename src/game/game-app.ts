@@ -37,6 +37,7 @@ export class GameApp{
  private selected:InteractableObject|null=null;
  private destination:THREE.Vector3|null=null;
  private movementPath:THREE.Vector3[]=[];
+ private movementColliders:Collider2D[]=[];
  private pendingActivityId:string|null=null;
  private frame=0;
  private timer=0;
@@ -612,14 +613,16 @@ export class GameApp{
  };
 
  private planMovementTo(target:{x:number;z:number}):boolean{
+  const colliders=this.getCurrentColliders();
   const route=findPathAroundColliders(
    {x:this.actor.position.x,z:this.actor.position.z},
    target,
    undefined,
-   this.getCurrentColliders(),
+   colliders,
    ROOM_WALK_BOUNDS
   );
   if(!route){this.clearMovement();return false;}
+  this.movementColliders=colliders;
   this.movementPath=route.map(point=>new THREE.Vector3(point.x,0,point.z));
   this.destination=this.movementPath.length?this.movementPath[this.movementPath.length-1].clone():null;
   if(this.movementPath.length===0)this.finishMovement();
@@ -629,6 +632,7 @@ export class GameApp{
  private clearMovement():void{
   this.destination=null;
   this.movementPath=[];
+  this.movementColliders=[];
  }
 
  private moveCharacter(delta:number):void{
@@ -649,7 +653,7 @@ export class GameApp{
    this.actor.position,
    {x:direction.x*step,z:direction.z*step},
    undefined,
-   this.getCurrentColliders()
+   this.movementColliders
   );
   const travelled=Math.hypot(moved.x-previousX,moved.z-previousZ);
   if(travelled<0.0001){
