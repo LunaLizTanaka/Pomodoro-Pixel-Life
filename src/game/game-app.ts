@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {database} from './database';
 import {ACTIVITIES,NEED_META,SKILL_META,advanceActivity,applyActivityEffects,createDefaultCharacter,createDefaultWorld,formatGameTime,startActivity,tickCharacter,tickWorld} from './simulation';
-import {createPlaceholderCharacter,createRoom,INTERACTABLES,type InteractableObject} from './world';
+import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,type InteractableObject} from './world';
 import {loadVrmAvatar,type LoadedAvatar} from './vrm-loader';
 import type {CharacterRecord,NeedState,SkillId,WorldState} from './types';
 
@@ -43,7 +43,7 @@ export class GameApp{
   this.camera.position.set(10.5,9.5,12.5);
   this.controls.target.set(0,1.1,0);
   this.controls.enableDamping=true;this.controls.dampingFactor=.06;
-  this.controls.minDistance=7;this.controls.maxDistance=22;this.controls.maxPolarAngle=Math.PI*.48;this.controls.update();
+  this.controls.minDistance=3.2;this.controls.maxDistance=18;this.controls.maxPolarAngle=Math.PI*.48;this.controls.update();
   this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
   this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -58,6 +58,8 @@ export class GameApp{
 
  async initialize():Promise<void>{
   try{
+   await loadFurnitureAssets(this.scene);
+   this.targets=[];this.scene.traverse(object=>{if(object.userData.interaction)this.targets.push(object);});
    await database.open();this.persistenceReady=true;
    this.world=(await database.world.get('main'))??createDefaultWorld();
    await database.world.put(this.world);
@@ -139,7 +141,7 @@ export class GameApp{
   if(this.disposed)return;
   this.frame=requestAnimationFrame(this.animate);
   const delta=Math.min(this.clock.getDelta(),.05);
-  this.controls.update();this.moveCharacter(delta);this.avatar?.vrm.update(delta);
+  this.controls.update();this.moveCharacter(delta);this.controls.target.lerp(new THREE.Vector3(this.actor.position.x,this.actor.position.y+1.05,this.actor.position.z),Math.min(1,delta*2.4));this.avatar?.vrm.update(delta);
   this.renderer.render(this.scene,this.camera);
  };
 
