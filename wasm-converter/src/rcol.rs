@@ -130,6 +130,71 @@ fn chunk_ref(value: u32, public_chunks: usize, chunk_count: usize) -> Option<usi
     (target < chunk_count).then_some(target)
 }
 
+fn delayed_resource_ref(value: u32, resources: &[ResourceKey]) -> Option<ResourceKey> {
+    if value == 0 || value >> 28 != 3 {
+        return None;
+    }
+    let index = ((value & 0x0FFF_FFFF) as usize).checked_sub(1)?;
+    resources.get(index).copied()
+}
+
+fn modl_lod_entry_layout(chunk: &[u8]) -> Option<(usize, usize)> {
+    if chunk.get(..4)? != b"MODL" || chunk.len() < 36 {
+        return None;
+    }
+    let version = u32_at(chunk, 4);
+    let count = u32_at(chunk, 8) as usize;
+    if count == 0 || count > 128 {
+        return None;
+    }
+    let mut at = 36usize;
+    if (0x0102..0x0300).contains(&version) {
+        let extra_bounds = u32_at(chunk, at) as usize;
+        if extra_bounds > 128 { return None; }
+        at = at.checked_add(extra_bounds.checked_mul(24)?.checked_add(12)?)?;
+    } else if version >= 0x0300 {
+        at = at.checked_add(20)?;
+    }
+    let entries_bytes = count.checked_mul(20)?;
+    if at.checked_add(entries_bytes)? > chunk.len() {
+        return None;
+    }
+    Some((at, count))
+}
+
+/// Resolves the LODs that MODL stores as delayed references to separate DBPF resources.
+/// The returned list contains only the best available non-shadow LOD (high, then medium, low).
+pub fn external_lod_resource_keys(data: &[u8]) -> Vec<ResourceKey> {
+    let Some(rcol) = Rcol::parse(data) else { return Vec::new() };
+    let mut results = Vec::new();
+    for index in 0..rcol.len() {
+        if rcol.tag(index) != Some(TAG_MODL.as_slice()) { continue; }
+        let Some(chunk) = rcol.chunk(index) else { continue };
+        let Some((at, count)) = modl_lod_entry_layout(chunk) else { continue };
+        let mut entries = Vec::new();
+        for entry_index in 0..count {
+            let entry = at + entry_index * 20;
+            let lod_id = u32_at(chunk, entry + 8);
+            if lod_id >= 0x0001_0000 { continue; }
+            let Some(key) = delayed_resource_ref(u32_at(chunk, entry), &rcol.resource_keys) else { continue };
+            entries.push((lod_id, key));
+        }
+        for preferred in [0u32, 1u32, 2u32] {
+            let selected: Vec<ResourceKey> = entries.iter()
+                .filter(|(lod_id, _)| *lod_id == preferred)
+                .map(|(_, key)| *key)
+                .collect();
+            if !selected.is_empty() {
+                for key in selected {
+                    if !results.contains(&key) { results.push(key); }
+                }
+                break;
+            }
+        }
+    }
+    results
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Element {
     usage: u8,
