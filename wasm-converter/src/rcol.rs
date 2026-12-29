@@ -55,6 +55,7 @@ pub struct Rcol<'a> {
     data: &'a [u8],
     entries: Vec<(usize, usize)>,
     public_chunks: usize,
+    resource_keys: Vec<ResourceKey>,
 }
 
 impl<'a> Rcol<'a> {
@@ -71,6 +72,19 @@ impl<'a> Rcol<'a> {
             return None;
         }
         let key_bytes = external.checked_add(internal)?.checked_mul(16)?;
+        // RCOL stores internal chunk TGIs first, followed by delayed external
+        // resource TGIs. Delayed ChunkReferences address this second table.
+        let resource_key_start = 20usize.checked_add(internal.checked_mul(16)?)?;
+        let mut resource_keys = Vec::with_capacity(external);
+        for index in 0..external {
+            let key_at = resource_key_start.checked_add(index.checked_mul(16)?)?;
+            let stored_instance = u64::from_le_bytes(data.get(key_at..key_at + 8)?.try_into().ok()?);
+            resource_keys.push(ResourceKey {
+                instance: stored_instance.rotate_left(32),
+                type_id: u32_at(data, key_at + 8),
+                group: u32_at(data, key_at + 12),
+            });
+        }
         let mut at = 20usize.checked_add(key_bytes)?;
         let table_bytes = internal.checked_mul(8)?;
         if at.checked_add(table_bytes)? > data.len() {
@@ -83,7 +97,7 @@ impl<'a> Rcol<'a> {
             at += 8;
             entries.push((position, size));
         }
-        Some(Rcol { data, entries, public_chunks })
+        Some(Rcol { data, entries, public_chunks, resource_keys })
     }
 
     pub fn len(&self) -> usize {
