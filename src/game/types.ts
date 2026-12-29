@@ -19,6 +19,8 @@ export interface WorldState {
   hiddenDefaultFurniture?: string[];
   id: 'main'; day: number; minuteOfDay: number; speed: 1 | 2 | 4; paused: boolean;
   activeCharacterId?: string; currentActivity?: ActivityProgress; updatedAt: number;
+  /** Pause state to restore after a reload that happened while Build Mode was open. */
+  buildModePreviousPaused?: boolean;
 }
 export interface ActivityDefinition {
   id: string; label: string; duration: number; effects: Partial<NeedState>;
