@@ -102,6 +102,21 @@ export class GameApp{
  private async loadOptionalFurnitureAssets():Promise<void>{
   try{
    const loaded=await loadFurnitureAssets(this.scene);
+   if(this.disposed){
+    for(const runtime of loaded){
+     this.scene.remove(runtime.root);
+     runtime.mixer.stopAllAction();
+     runtime.root.traverse(object=>{
+      if(!(object instanceof THREE.Mesh))return;
+      object.geometry.dispose();
+      for(const material of (Array.isArray(object.material)?object.material:[object.material])){
+       for(const value of Object.values(material))if(value instanceof THREE.Texture)value.dispose();
+       material.dispose();
+      }
+     });
+    }
+    return;
+   }
    for(const runtime of loaded){
     if((this.world.hiddenDefaultFurniture??[]).includes(runtime.id)){
      this.scene.remove(runtime.root);
@@ -118,7 +133,6 @@ export class GameApp{
     }
     this.furniture.set(runtime.id,runtime);
    }
-   if(this.disposed)return;
    this.refreshTargets();
    this.drawRoomFurniture();
   }catch(error){
