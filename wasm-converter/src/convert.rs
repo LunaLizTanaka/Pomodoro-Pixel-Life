@@ -1,4 +1,4 @@
-use crate::dbpf::{self, Package, Resource};
+use crate::dbpf::{self, Package};
 use crate::glb;
 use crate::rcol::{self, Mesh};
 use crate::texture::{self, Image};
@@ -116,7 +116,7 @@ pub fn convert(input: &[u8]) -> Result<Vec<u8>, String> {
         let normal = mesh
             .normal
             .filter(|id| images.contains_key(id))
-            .filter(|_| !mesh.tangents.is_empty() || !mesh.vertices.tangents.is_empty());
+            .filter(|_| !mesh.tangent_w.is_empty());
 
         let key = (diffuse, normal);
         let material = match materials.get(&key) {
@@ -166,6 +166,3 @@ pub fn convert(input: &[u8]) -> Result<Vec<u8>, String> {
     }
     Ok(output)
 }
-
-#[allow(dead_code)]
-fn _resource_type_guard(_resource: &Resource) {}
