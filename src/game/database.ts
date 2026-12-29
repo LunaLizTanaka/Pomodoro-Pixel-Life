@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { CharacterRecord, WorldState } from './types';
+import type { CcAssetManifest } from './cc-metadata';
 
 export interface CcLibraryAssetRecord {
   id: string;
@@ -9,6 +10,7 @@ export interface CcLibraryAssetRecord {
   createdAt: number;
   glb: Blob;
   glbSize: number;
+  manifest?: CcAssetManifest;
 }
 
 class PPLDatabase extends Dexie {
