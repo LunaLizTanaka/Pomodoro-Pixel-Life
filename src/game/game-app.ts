@@ -17,6 +17,7 @@ export class GameApp{
  private canvas:HTMLCanvasElement;
  private scene=new THREE.Scene();
  private camera=new THREE.PerspectiveCamera(42,1,.1,100);
+ private targetFollow=new THREE.Vector3();
  private renderer:THREE.WebGLRenderer;
  private controls:OrbitControls;
  private raycaster=new THREE.Raycaster();
@@ -193,8 +194,11 @@ export class GameApp{
    this.placedFurniture.delete(id);
   }
   this.world={...this.world,placedFurniture:(this.world.placedFurniture??[]).filter(item=>item.assetId!==detail.assetId),updatedAt:Date.now()};
-  if(this.selectedPlacedFurnitureId&&ids.has(this.selectedPlacedFurnitureId)){
-   this.selectedPlacedFurnitureId=null;this.selected=null;this.drawActions();
+  const selectedRuntime=this.selectedPlacedFurnitureId
+   ?this.placedFurniture.get(this.selectedPlacedFurnitureId)
+   :undefined;
+  if(this.selectedPlacedFurnitureId&&(ids.has(this.selectedPlacedFurnitureId)||selectedRuntime?.assetId===detail.assetId)){
+   this.selectedPlacedFurnitureId=null;this.selected=null;this.pendingActivityId=null;this.destination=null;this.drawActions();
   }
   this.refreshTargets();this.drawRoomFurniture();void this.saveWorld();
   this.say('Móvel excluído da biblioteca e removido dos cômodos.');
@@ -224,6 +228,11 @@ export class GameApp{
    const id=this.getInteraction(hit.object);if(!id)return;
    this.selectedPlacedFurnitureId=null;
    this.selected=INTERACTABLES[id];
+   if(this.buildMode){
+    this.destination=null;this.pendingActivityId=null;
+    this.drawActions();this.say(this.selected.title+' selecionado no modo Construção.');
+    return;
+   }
    this.pendingActivityId=null;
    this.drawRoomFurniture();
    const colliders=this.getCurrentColliders();
@@ -239,6 +248,9 @@ export class GameApp{
   const ground=this.raycaster.intersectObject(this.floor,false)[0];
   if(ground){
    this.pendingActivityId=null;this.selectedPlacedFurnitureId=null;
+   if(this.buildMode){
+    this.destination=null;this.selected=null;this.drawActions();this.drawRoomFurniture();return;
+   }
    const desired={x:THREE.MathUtils.clamp(ground.point.x,-3.25,3.25),z:THREE.MathUtils.clamp(ground.point.z,-2.72,2.72)};
    const walkable=findNearestWalkablePoint(desired,undefined,1.2,this.getCurrentColliders());
    this.destination=new THREE.Vector3(walkable.x,0,walkable.z);
@@ -480,6 +492,15 @@ export class GameApp{
  private async removeDefaultFurniture(id:string):Promise<void>{
   const hidden=new Set(this.world.hiddenDefaultFurniture??[]);if(hidden.has(id))return;
   this.removeDefaultFurnitureFromScene(id);hidden.add(id);
+  if(this.selected?.id===id){
+   this.selected=null;this.destination=null;this.pendingActivityId=null;
+   const current=this.world.currentActivity;
+   if(current&&INTERACTABLES[id].actions.includes(current.id)){
+    const next:{[key:string]:unknown}={...this.world};
+    delete next.currentActivity;
+    this.world=next as WorldState;
+   }
+  }
   this.world={...this.world,hiddenDefaultFurniture:[...hidden],updatedAt:Date.now()};
   this.refreshTargets();this.drawRoomFurniture();this.drawActions();await this.saveWorld();
   this.say('Móvel padrão removido do cômodo.');
@@ -532,7 +553,12 @@ export class GameApp{
   for(const [id,button] of this.furnitureDeleteButtons){
    if(!activeIds.has(id)){button.remove();this.furnitureDeleteButtons.delete(id);}
   }
-  if(!this.buildMode){host.replaceChildren();this.furnitureDeleteButtons.clear();return;}
+  if(!this.buildMode){
+   if(this.furnitureDeleteButtons.size||host.childElementCount){
+    host.replaceChildren();this.furnitureDeleteButtons.clear();
+   }
+   return;
+  }
   for(const placement of this.world.placedFurniture??[]){
    const runtime=this.placedFurniture.get(placement.id);if(!runtime)continue;
    let button=this.furnitureDeleteButtons.get(placement.id);
@@ -561,7 +587,8 @@ export class GameApp{
   this.frame=requestAnimationFrame(this.animate);
   const delta=Math.min(this.clock.getDelta(),.05);
   this.controls.update();this.moveCharacter(delta);this.updateFurnitureDeleteButtons();
-  this.controls.target.lerp(new THREE.Vector3(this.actor.position.x,this.actor.position.y+.95,this.actor.position.z),Math.min(1,delta*2.4));
+  this.targetFollow.set(this.actor.position.x,this.actor.position.y+.95,this.actor.position.z);
+  this.controls.target.lerp(this.targetFollow,Math.min(1,delta*2.4));
   for(const item of this.furniture.values())item.update(delta);
   this.avatar?.vrm.update(delta);
   this.renderer.render(this.scene,this.camera);
