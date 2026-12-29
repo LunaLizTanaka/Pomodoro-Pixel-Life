@@ -627,6 +627,5 @@ export function initializeCcLibrary(): void {
       }
     })();
   });
-  const importLabel = input.parentElement;
-  if (importLabel?.parentElement) importLabel.parentElement.insertBefore(catalogueButton, input.parentElement.nextSibling);
+  input.insertAdjacentElement('afterend', catalogueButton);
 }
