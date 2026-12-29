@@ -1,5 +1,5 @@
 import { scanDbpfPackage, type DbpfPackageSummary } from './dbpf';
-import type { CcLibraryAssetRecord } from './database';
+import { database, type CcLibraryAssetRecord } from './database';
 
 const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
 const MAX_ENTRY_BYTES = 50 * 1024 * 1024;
@@ -454,7 +454,7 @@ function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): vo
     if (!confirmed) return;
     remove.disabled = true;
     remove.textContent = 'Excluindo…';
-    void import('./database').then(async ({ database }) => {
+    void (async () => {
       let placementIds: string[] = [];
       await database.transaction('rw', database.ccAssets, database.world, async () => {
         const world = await database.world.get('main');
@@ -479,7 +479,7 @@ function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): vo
         note.textContent = 'Nenhum modelo convertido salvo na biblioteca.';
         target.append(note);
       }
-    }).catch(error => {
+    })().catch(error => {
       detail.textContent = 'Não foi possível excluir: ' +
         (error instanceof Error ? error.message : String(error));
       remove.disabled = false;
@@ -523,7 +523,7 @@ export function initializeCcLibrary(): void {
     cancel.textContent = 'Cancelar importação';
   };
 
-  void import('./database').then(({ database }) => database.ccAssets.orderBy('createdAt').reverse().toArray())
+  void database.ccAssets.orderBy('createdAt').reverse().toArray()
     .then(records => {
       saved.replaceChildren();
       for (const record of records) renderSavedAsset(record, saved);
@@ -676,7 +676,6 @@ export function initializeCcLibrary(): void {
               };
             });
             try {
-              const { database } = await import('./database');
               await database.ccAssets.bulkPut(created);
               for (const record of created) renderSavedAsset(record, saved);
               if (button) {
