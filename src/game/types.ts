@@ -1,0 +1,19 @@
+export type NeedId = 'hunger' | 'energy' | 'hygiene' | 'fun' | 'social' | 'comfort';
+export type SkillId = 'cooking' | 'creativity' | 'logic' | 'gardening' | 'charisma' | 'music' | 'programming';
+export interface NeedState { hunger: number; energy: number; hygiene: number; fun: number; social: number; comfort: number; }
+export interface SkillState { level: number; xp: number; }
+export type SkillsState = Record<SkillId, SkillState>;
+export interface CharacterRecord {
+  id: string; name: string; createdAt: number; updatedAt: number;
+  sourceVroid?: Blob; sourceVroidName?: string; vrmFile?: Blob; vrmFileName?: string;
+  needs: NeedState; skills: SkillsState;
+}
+export interface ActivityProgress { id: string; remainingMinutes: number; totalMinutes: number; }
+export interface WorldState {
+  id: 'main'; day: number; minuteOfDay: number; speed: 1 | 2 | 4; paused: boolean;
+  activeCharacterId?: string; currentActivity?: ActivityProgress; updatedAt: number;
+}
+export interface ActivityDefinition {
+  id: string; label: string; duration: number; effects: Partial<NeedState>;
+  skillRewards?: Partial<Record<SkillId, number>>; feedback: string;
+}
