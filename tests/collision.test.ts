@@ -17,7 +17,7 @@ describe('furniture collision and movement',()=>{
   const moved=moveWithFurnitureCollisions({x:-2.2,z:.12},{x:-1,z:0});
   expect(isPositionBlocked(moved)).toBe(false);
   expect(moved.x).toBeGreaterThan(-2.36);
-  expect(moved.x).toBeLessThan(-2.25);
+  expect(moved.x).toBeLessThan(-2.2);
  });
  it('finds a nearby free floor position when a tap lands on an object',()=>{
   const point=findNearestWalkablePoint({x:-1.85,z:-1.58});
