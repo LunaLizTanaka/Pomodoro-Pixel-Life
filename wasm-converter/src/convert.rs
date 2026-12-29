@@ -155,6 +155,15 @@ fn add_resource_counts(package: &Package) -> (usize, usize, usize) {
     (modl, mlod, img)
 }
 
+pub fn convert_assets_with_metadata(input: &[u8]) -> Result<Vec<(String, Vec<u8>, serde_json::Value)>, String> {
+    // Keep the existing validated geometry path and attach a package-level
+    // Build/Buy manifest. COBJ/FTPT/RSLT metadata is shared by model LODs.
+    let assets = convert_assets(input)?;
+    let package = dbpf::read(input)?;
+    let manifest = crate::metadata::extract(&package);
+    Ok(assets.into_iter().map(|(name, glb)| (name, glb, manifest.clone())).collect())
+}
+
 pub fn inspect(input: &[u8]) -> Result<String, String> {
     if input.len() > MAX_INPUT_BYTES {
         return Err("package_too_large".into());
