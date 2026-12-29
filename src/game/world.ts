@@ -1,14 +1,20 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-export interface InteractableObject {id:'bed'|'desk'|'kitchen'|'sofa'|'phone'|'bathroom'|'plant';title:string;description:string;actions:string[];}
+export interface InteractableObject {
+ id:'bed'|'desk'|'kitchen'|'sofa'|'phone'|'bathroom'|'plant';
+ title:string;
+ description:string;
+ actions:string[];
+ approach:[number,number];
+}
 export const INTERACTABLES:Record<InteractableObject['id'],InteractableObject>={
- bed:{id:'bed',title:'Cama',description:'Um lugar para descansar e recuperar energia.',actions:['sleep']},
- desk:{id:'desk',title:'Escrivaninha',description:'Use a mesa para estudar ou praticar desenho.',actions:['study','draw']},
- kitchen:{id:'kitchen',title:'Cozinha',description:'Prepare alguma coisa para comer.',actions:['snack']},
- sofa:{id:'sofa',title:'Sofá',description:'Um canto confortável para relaxar.',actions:['relax']},
- phone:{id:'phone',title:'Celular',description:'Converse com alguém ou ouça música.',actions:['chat','music']},
- bathroom:{id:'bathroom',title:'Banheiro',description:'Cuide da higiene e recupere um pouco de conforto.',actions:['shower']},
- plant:{id:'plant',title:'Planta',description:'Cuide da planta e pratique jardinagem.',actions:['garden']}
+ bed:{id:'bed',title:'Cama',description:'Dormir e recuperar energia.',actions:['sleep'],approach:[-1.85,-.14]},
+ desk:{id:'desk',title:'Escrivaninha',description:'Estudar ou praticar desenho.',actions:['study','draw'],approach:[2.78,-2.25]},
+ kitchen:{id:'kitchen',title:'Cozinha',description:'Preparar um lanche.',actions:['snack'],approach:[-1.67,1.65]},
+ sofa:{id:'sofa',title:'Sofá',description:'Sentar para descansar e relaxar.',actions:['relax'],approach:[-1.55,2.36]},
+ phone:{id:'phone',title:'Mesa de centro / celular',description:'Conversar ou ouvir música.',actions:['chat','music'],approach:[.78,1.25]},
+ bathroom:{id:'bathroom',title:'Banheiro',description:'Tomar banho e cuidar da higiene.',actions:['shower'],approach:[1.68,1.65]},
+ plant:{id:'plant',title:'Planta',description:'Cuidar da planta e praticar jardinagem.',actions:['garden'],approach:[-2.27,.12]}
 };
 const colors={wall:0xf4e8e4,floor:0xd9c3b6,trim:0xb88f8d,pink:0xe7b9c5,rose:0xc9899b,cream:0xf8eee3,wood:0xb98f70,dark:0x795d50,green:0x829b80,blue:0x9ebdc7};
 const mat=(color:number)=>new THREE.MeshStandardMaterial({color,roughness:.85});
