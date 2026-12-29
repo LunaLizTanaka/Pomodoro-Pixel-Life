@@ -17,6 +17,8 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           target: wasm32-unknown-unknown
+          build-warnings: ''
+          cache: false
       - name: Install wasm-pack
         uses: jetli/wasm-pack-action@v0.4.0
         with:
