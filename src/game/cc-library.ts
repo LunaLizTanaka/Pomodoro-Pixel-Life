@@ -64,7 +64,10 @@ async function inflateRaw(data: ArrayBuffer): Promise<ArrayBuffer> {
   }
 }
 
-async function readZipPackages(file: File, selectedEntryIndex?: number): Promise<Array<{ name: string; data: ArrayBuffer; entryIndex: number }>> {
+async function* iterateZipPackages(
+  file: File,
+  selectedEntryIndex?: number
+): AsyncGenerator<{ name: string; data: ArrayBuffer; entryIndex: number }> {
   if (file.size > MAX_ARCHIVE_BYTES) throw new Error('ZIP maior que o limite de 100 MB.');
   const archive = await file.arrayBuffer();
   const view = new DataView(archive);
@@ -88,7 +91,6 @@ async function readZipPackages(file: File, selectedEntryIndex?: number): Promise
   }
 
   const decoder = new TextDecoder('utf-8');
-  const results: Array<{ name: string; data: ArrayBuffer; entryIndex: number }> = [];
   let cursor = centralOffset;
   let totalUncompressed = 0;
 
@@ -141,10 +143,8 @@ async function readZipPackages(file: File, selectedEntryIndex?: number): Promise
 
     if (data.byteLength !== uncompressedSize) throw new Error('Tamanho descompactado não confere em ' + name + '.');
     if (crc32(new Uint8Array(data)) !== expectedCrc) throw new Error('Verificação CRC falhou em ' + name + '.');
-    results.push({ name, data, entryIndex: index });
+    yield { name, data, entryIndex: index };
   }
-
-  return results;
 }
 
 /** Inventories standalone .package files and package entries inside .zip files. */
@@ -168,9 +168,9 @@ export async function scanCcFiles(
         registerSource(sourceId, file, undefined, file.name);
         summaries.push({ ...result, sourceId, sourceFileName: file.name });
       } else if (lower.endsWith('.zip')) {
-        const entries = await readZipPackages(file);
-        if (entries.length === 0) throw new Error('Nenhum arquivo .package foi encontrado neste ZIP.');
-        for (const entry of entries) {
+        let packageCount = 0;
+        for await (const entry of iterateZipPackages(file)) {
+          packageCount += 1;
           try {
             const result = scanDbpfPackage(entry.data, entry.name);
             const sourceId = 'file-' + fileIndex + '-entry-' + entry.entryIndex;
@@ -180,6 +180,7 @@ export async function scanCcFiles(
             errors.push({ fileName: entry.name, message: error instanceof Error ? error.message : 'Falha ao ler pacote.' });
           }
         }
+        if (packageCount === 0) throw new Error('Nenhum arquivo .package foi encontrado neste ZIP.');
       } else {
         throw new Error('Formato não suportado. Selecione .package ou .zip.');
       }
@@ -201,9 +202,10 @@ export async function readCcPackageBytes(file: File, entryIndex?: number): Promi
   if (!file.name.toLowerCase().endsWith('.zip') || entryIndex === undefined) {
     throw new Error('Não foi possível localizar o pacote original selecionado.');
   }
-  const entries = await readZipPackages(file, entryIndex);
-  if (!entries.length) throw new Error('Não foi possível reabrir o item .package selecionado dentro do ZIP.');
-  return entries[0].data;
+  for await (const entry of iterateZipPackages(file, entryIndex)) {
+    return entry.data;
+  }
+  throw new Error('Não foi possível reabrir o item .package selecionado dentro do ZIP.');
 }
 
 type CcWorkerResponse =
@@ -368,6 +370,16 @@ export function initializeCcLibrary(): void {
           status.textContent = result.summaries.length
             ? 'Inventário concluído. Escolha um pacote para converter. Os arquivos permanecem no navegador.'
             : 'Nenhum pacote pôde ser lido. Veja os erros abaixo.';
+          return;
+        }
+
+        if (message.type === 'failure') {
+          worker.terminate();
+          if (activeWorker === worker) activeWorker = null;
+          activeConversions.clear();
+          resetControls();
+          input.value = '';
+          status.textContent = message.message;
           return;
         }
 
