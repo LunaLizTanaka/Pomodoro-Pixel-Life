@@ -26,7 +26,7 @@
 Arquivos centrais:
 - `src/game/game-app.ts`: aplicação/cena e fluxo de interação.
 - `src/game/world.ts`: cômodo, móveis, pontos de interação e carregamento de móveis.
-- `src/game/collision.ts`: colisões 2D simplificadas e busca de ponto livre.
+- `src/game/collision.ts`: footprints dinâmicos, busca de ponto livre e pathfinding A* em grade para desviar de móveis.
 - `src/game/vrm-loader.ts`: carregamento do avatar VRM.
 - `src/game/simulation.ts`: relógio, necessidades, habilidades e atividades.
 - `src/game/database.ts`: persistência local.
@@ -52,14 +52,14 @@ Arquivos centrais:
 - Ações associadas a cama, escrivaninha, cozinha, sofá, mesa/telefone, banheiro e planta.
 - Pontos de aproximação definidos por objeto.
 - Ação selecionada pode aguardar a personagem chegar ao ponto de interação.
-- Colisões 2D por footprints retangulares e movimento incremental com deslizamento simples nos eixos.
+- Colisões 2D por footprints AABB calculados dos modelos presentes na cena e navegação A* por grade, com waypoints simplificados e deslizamento incremental como proteção final.
 - Testes automatizados para colisões e simulação.
 
 ### Limites conhecidos da implementação atual
 - A movimentação ainda não tem animação corporal de caminhada. O deslocamento de posição não equivale a uma animação de andar.
 - Não há animações corporais completas para sentar, dormir, estudar, cozinhar, tomar banho ou outras atividades.
 - O avatar pode permanecer visualmente na pose parada enquanto muda de posição.
-- Colisão é uma aproximação 2D com footprints fixos, não física 3D, navmesh ou pathfinding completo.
+- Colisão continua sendo uma aproximação 2D por AABB, não física 3D; a navegação A* em grade já contorna os móveis, mas ainda não é uma navmesh e requer validação com diferentes GLBs.
 - Pontos de colisão e aproximação não são calculados automaticamente a partir de qualquer GLB importado.
 - Móveis existentes ainda incluem modelos técnicos/provisórios; não foram substituídos pelos CC enviados pela usuária.
 - O catálogo local Maxis Match estava vazio no commit de referência.
@@ -229,7 +229,7 @@ Plano:
 4. Girar o corpo na direção do deslocamento e suavizar transições idle/walk.
 5. Criar poses e movimentos para cada atividade; quando o avatar não tiver animações incorporadas, usar animações próprias compatíveis com o rig humanoide.
 6. Sincronizar início/fim da animação com a atividade temporizada e com o ponto de interação.
-7. Corrigir navegação para contornar móveis; avaliar navmesh/pathfinding (por exemplo Recast Navigation) ou controlador cinemático, sem adicionar dependências pesadas antes de medir.
+7. Validar o pathfinding A* leve implementado e, se a complexidade dos cômodos crescer, avaliar navmesh (por exemplo Recast Navigation) ou controlador cinemático, sem adicionar dependências pesadas antes de medir.
 8. Testar diferentes VRMs, inclusive rigs com proporções e esqueletos distintos.
 
 Critérios de aceite:
@@ -250,8 +250,8 @@ Critérios de aceite:
 | P0 | Criar prova de conceito do parser PACKAGE no navegador | DBPF v2, ZIP, Web Worker e conversor WASM implementados; seis pacotes reais convertidos em teste local |
 | P1 | Biblioteca de CC com importação PACKAGE/ZIP, prévia e GLB | Importação, conversão, IndexedDB e prévia 3D implementados; validação visual e backup pendentes |
 | P1 | Substituir os móveis provisórios por CC autorizados escolhidos pela usuária | Planejado |
-| P1 | Colisões e pontos de interação derivados/ajustados para cada móvel | Parcial |
-| P1 | Pathfinding ao redor dos móveis | Planejado |
+| P1 | Colisões e pontos de interação derivados/ajustados para cada móvel | Footprint AABB dinâmico implementado; ajustes por item ainda pendentes |
+| P1 | Pathfinding ao redor dos móveis | A* em grade implementado; validação visual em dispositivos pendente |
 | P2 | Backup portátil da biblioteca local e metadados | Planejado |
 | P2 | Editor de cômodo e posicionamento de móveis | Futuro |
 | P2 | Testes visuais e de desempenho em Chromebook e Android | Pendente |
@@ -285,3 +285,22 @@ O inventário, a conversão WASM, o painel da Biblioteca de CC, o armazenamento 
 ### Correção de exportação multiobjeto — 2026-12-29
 
 A usuária identificou que a conversão anterior achatava as malhas de um pacote em um único GLB, misturando objetos distintos. A implementação foi corrigida: o conversor agora agrupa recursos MODL/MLOD pela instância do modelo, escolhe o melhor LOD dentro de cada instância e exporta um GLB separado para cada instância. As malhas que compõem o mesmo móvel continuam juntas no GLB correspondente. O Worker retorna a lista de saídas e a Biblioteca salva cada GLB como item individual, com prévia e download separados. A validação automatizada dessa alteração ainda está em andamento; os seis testes reais anteriores não validam o novo comportamento multiobjeto.
+
+
+### Correção de navegação e auditoria de runtime — 2026-12-29
+
+Na revisão completa da cena e dos módulos de runtime, foi corrigida uma causa de bloqueios invisíveis: `ROOM_COLLIDERS` ainda continha footprints fixos da antiga mobília de demonstração, mesmo depois de o quarto ter sido esvaziado. Esses footprints foram removidos. O sistema agora cria colisores somente a partir de móveis que realmente estão carregados na cena; por isso, as áreas antigas da cama, mesa, sofá, cozinha e demais demonstrações não bloqueiam mais a personagem.
+
+Também foram corrigidos problemas de navegação:
+- A busca por ponto livre retorna `null` quando não encontra local válido, em vez de devolver silenciosamente um ponto ainda bloqueado.
+- A nova rotina A* calcula uma rota em grade ao redor dos footprints existentes, impede cortes diagonais pelos cantos e simplifica o percurso com verificações de linha de visão.
+- Toques fora do limite do piso são projetados para a borda caminhável do cômodo.
+- O controlador percorre os waypoints, detecta ausência de progresso e interrompe o movimento com uma mensagem em vez de ficar tentando atravessar o mesmo obstáculo indefinidamente.
+- A movimentação respeita pausa e Modo Construção.
+
+Outras correções de runtime feitas durante a revisão:
+- Pré-visualizações GLB recebem um identificador de geração; uma carga antiga que termina depois de outra prévia ou depois do fechamento do modal é descartada e seus recursos são liberados.
+- Trocas rápidas de personagem recebem identificadores de geração para impedir que um VRM mais antigo substitua a seleção atual.
+- O avatar e os meshes provisórios anteriores são descartados ao trocar personagem, evitando acumular recursos WebGL.
+
+Os testes de colisão foram ampliados para cobrir o quarto vazio, footprints reais, procura sem solução, desvio de móveis, barreiras contínuas e limites do cômodo. A validação automatizada e o deploy do commit final desta atualização devem ser consultados no GitHub Actions antes de considerar a publicação concluída. A navegação foi validada por testes de lógica; ainda falta inspeção visual/interativa real em Chromebook e Android.
