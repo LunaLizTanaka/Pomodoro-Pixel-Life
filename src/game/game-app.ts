@@ -104,6 +104,7 @@ export class GameApp{
  private bindEvents():void{
   window.addEventListener('resize',this.onResize);
   window.addEventListener('ppl:place-cc-asset',this.onPlaceCcAsset);
+  window.addEventListener('ppl:delete-cc-asset',this.onDeleteCcAsset);
   this.canvas.addEventListener('pointerdown',this.onPointerDown);
   this.canvas.addEventListener('pointerup',this.onPointerUp);
   this.el('save-character-button').addEventListener('click',()=>void this.saveCharacter());
@@ -141,6 +142,30 @@ export class GameApp{
  private onPlaceCcAsset=(event:Event):void=>{
   const detail=(event as CustomEvent<{assetId?:string;name?:string}>).detail;
   if(detail?.assetId)void this.placeCcAsset(detail.assetId,detail.name||'Móvel personalizado');
+ };
+ private onDeleteCcAsset=(event:Event):void=>{
+  const detail=(event as CustomEvent<{assetId?:string;placementIds?:string[]}>).detail;
+  if(!detail?.assetId)return;
+  const ids=new Set(detail.placementIds??[]);
+  for(const [id,runtime] of this.placedFurniture){
+   if(runtime.assetId!==detail.assetId&&!ids.has(id))continue;
+   this.scene.remove(runtime.root);
+   runtime.root.traverse(object=>{
+    if(!(object instanceof THREE.Mesh))return;
+    object.geometry.dispose();
+    for(const material of (Array.isArray(object.material)?object.material:[object.material])){
+     for(const value of Object.values(material))if(value instanceof THREE.Texture)value.dispose();
+     material.dispose();
+    }
+   });
+   this.placedFurniture.delete(id);
+  }
+  this.world={...this.world,placedFurniture:(this.world.placedFurniture??[]).filter(item=>item.assetId!==detail.assetId),updatedAt:Date.now()};
+  if(this.selectedPlacedFurnitureId&&ids.has(this.selectedPlacedFurnitureId)){
+   this.selectedPlacedFurnitureId=null;this.selected=null;this.drawActions();
+  }
+  this.refreshTargets();this.drawRoomFurniture();void this.saveWorld();
+  this.say('Móvel excluído da biblioteca e removido dos cômodos.');
  };
  private onPointerDown=(event:PointerEvent):void=>{this.dragStart={x:event.clientX,y:event.clientY};};
  private onPointerUp=(event:PointerEvent):void=>{
@@ -668,6 +693,7 @@ export class GameApp{
   window.removeEventListener('resize',this.onResize);this.canvas.removeEventListener('pointerdown',this.onPointerDown);
   this.canvas.removeEventListener('pointerup',this.onPointerUp);
   window.removeEventListener('ppl:place-cc-asset',this.onPlaceCcAsset);
+  window.removeEventListener('ppl:delete-cc-asset',this.onDeleteCcAsset);
   this.avatar?.dispose();
   this.controls.dispose();this.renderer.dispose();void database.close();
  }
