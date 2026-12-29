@@ -10,6 +10,36 @@ export interface CcFootprintPolygon {
   points: Array<[number, number]>;
   bounds: CcFootprintBounds;
 }
+export interface CcResourceKey {
+  instance: string;
+  type: string;
+  group: string;
+}
+export interface CcObjectDefinition {
+  instance: string;
+  group: string;
+  definition: {
+    version?: number;
+    tuning?: string | null;
+    tuningId?: string | null;
+    models?: CcResourceKey[];
+    rigs?: CcResourceKey[];
+    slots?: CcResourceKey[];
+    footprints?: CcResourceKey[];
+    components?: number[];
+    materialVariant?: string | null;
+    price?: number | null;
+    positiveEnvironmentScore?: number | null;
+    negativeEnvironmentScore?: number | null;
+  };
+}
+export interface CcFootprintResource {
+  resourceKey: CcResourceKey;
+  placement: CcFootprintPolygon[];
+  routing: CcFootprintPolygon[];
+  templateKey?: CcResourceKey | null;
+}
+
 export interface CcAssetManifest {
   schemaVersion?: number;
   anchor?: FurnitureAnchor;
@@ -23,7 +53,9 @@ export interface CcAssetManifest {
   }>;
   footprint?: CcFootprintPolygon[];
   routingFootprint?: CcFootprintPolygon[];
-  footprintTemplates?: Array<{ instance: string; type: string; group: string }>;
+  footprintTemplates?: CcResourceKey[];
+  footprintResources?: CcFootprintResource[];
+  objectDefinitions?: CcObjectDefinition[];
   slots?: { routing?: number; containment?: number; fx?: number; target?: number; cone?: number };
 }
 
@@ -48,7 +80,12 @@ export function normalizeCcAssetManifest(value: unknown): CcAssetManifest {
     ) : [],
     footprint,
     routingFootprint,
-    footprintTemplates: Array.isArray(input.footprintTemplates) ? input.footprintTemplates.slice(0, 16) : [],
+    footprintTemplates: Array.isArray(input.footprintTemplates)
+      ? input.footprintTemplates.filter(isValidResourceKey).slice(0, 128) : [],
+    footprintResources: Array.isArray(input.footprintResources)
+      ? input.footprintResources.filter(isValidFootprintResource).slice(0, 128) : [],
+    objectDefinitions: Array.isArray(input.objectDefinitions)
+      ? input.objectDefinitions.filter(isValidObjectDefinition).slice(0, 128) : [],
     slots: input.slots && typeof input.slots === 'object' ? {
       routing: finiteCount(input.slots.routing),
       containment: finiteCount(input.slots.containment),
@@ -57,6 +94,33 @@ export function normalizeCcAssetManifest(value: unknown): CcAssetManifest {
       cone: finiteCount(input.slots.cone)
     } : undefined
   };
+}
+
+function isValidResourceKey(value: unknown): value is CcResourceKey {
+  if (!value || typeof value !== 'object') return false;
+  const key = value as Partial<CcResourceKey>;
+  return typeof key.instance === 'string' && typeof key.type === 'string' && typeof key.group === 'string';
+}
+
+function isValidFootprintResource(value: unknown): value is CcFootprintResource {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<CcFootprintResource>;
+  return isValidResourceKey(item.resourceKey) &&
+    Array.isArray(item.placement) && item.placement.every(isValidPolygon) &&
+    Array.isArray(item.routing) && item.routing.every(isValidPolygon) &&
+    (item.templateKey === undefined || item.templateKey === null || isValidResourceKey(item.templateKey));
+}
+
+function isValidObjectDefinition(value: unknown): value is CcObjectDefinition {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<CcObjectDefinition>;
+  if (typeof item.instance !== 'string' || typeof item.group !== 'string' ||
+      !item.definition || typeof item.definition !== 'object') return false;
+  const def = item.definition as Partial<CcObjectDefinition['definition']>;
+  return [def.models, def.rigs, def.slots, def.footprints].every(list =>
+    list === undefined || (Array.isArray(list) && list.every(isValidResourceKey))
+  ) && (def.components === undefined ||
+    (Array.isArray(def.components) && def.components.every(Number.isFinite)));
 }
 
 function finiteCount(value: unknown): number {
@@ -88,7 +152,44 @@ export function defaultAnchorHeight(anchor: FurnitureAnchor): number {
   }
 }
 
+function selectPlacementPolygon(polygons?: CcFootprintPolygon[]): CcFootprintPolygon | undefined {
+  if (!polygons) return undefined;
+  return polygons.find(poly => (poly.flags & 0x01) !== 0 && poly.points.length >= 3) ??
+    polygons.find(poly => (poly.flags & 0x04) !== 0 && poly.points.length >= 3);
+}
+
+function sameResourceKey(left: CcResourceKey, right: CcResourceKey): boolean {
+  return left.instance.toUpperCase() === right.instance.toUpperCase() &&
+    left.type.toUpperCase() === right.type.toUpperCase() &&
+    left.group.toUpperCase() === right.group.toUpperCase();
+}
+
+export function getPrimaryObjectDefinition(manifest?: CcAssetManifest): CcObjectDefinition | undefined {
+  if (!manifest?.objectDefinitions?.length) return undefined;
+  const primaryCatalogInstance = manifest.catalogEntries?.[0]?.instance;
+  return (primaryCatalogInstance
+    ? manifest.objectDefinitions.find(item => item.instance.toUpperCase() === primaryCatalogInstance.toUpperCase())
+    : undefined) ?? manifest.objectDefinitions[0];
+}
+
 export function getPlacementFootprint(manifest?: CcAssetManifest): CcFootprintPolygon | undefined {
-  return manifest?.footprint?.find(poly => (poly.flags & 0x01) !== 0 && poly.points.length >= 3) ??
-    manifest?.footprint?.find(poly => (poly.flags & 0x04) !== 0 && poly.points.length >= 3);
+  const definitions = manifest?.objectDefinitions ?? [];
+  const resources = manifest?.footprintResources ?? [];
+  for (const object of definitions) {
+    for (const key of object.definition.footprints ?? []) {
+      const seen = new Set<string>();
+      let current: CcResourceKey | undefined = key;
+      for (let depth = 0; current && depth < 8; depth += 1) {
+        const signature = current.type + ':' + current.group + ':' + current.instance;
+        if (seen.has(signature)) break;
+        seen.add(signature);
+        const resource = resources.find(item => sameResourceKey(item.resourceKey, current!));
+        if (!resource) break;
+        const polygon = selectPlacementPolygon(resource.placement);
+        if (polygon) return polygon;
+        current = resource.templateKey ?? undefined;
+      }
+    }
+  }
+  return selectPlacementPolygon(manifest?.footprint);
 }
