@@ -148,7 +148,8 @@ describe('ZIP package inventory', () => {
     const bytes = await readCcPackageBytes(file);
     expect(scanDbpfPackage(bytes).resourceCount).toBe(1);
   });
-\n  it('reports invalid ZIP files instead of treating them as packages', async () => {
+
+  it('reports invalid ZIP files instead of treating them as packages', async () => {
     const file = new File([new Uint8Array([1, 2, 3])], 'broken.zip');
     const result = await scanCcFiles([file]);
     expect(result.summaries).toHaveLength(0);
