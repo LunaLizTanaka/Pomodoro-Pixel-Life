@@ -297,6 +297,7 @@ Também foram corrigidos problemas de navegação:
 - Toques fora do limite do piso são projetados para a borda caminhável do cômodo.
 - O controlador percorre os waypoints, detecta ausência de progresso e interrompe o movimento com uma mensagem em vez de ficar tentando atravessar o mesmo obstáculo indefinidamente.
 - A movimentação respeita pausa e Modo Construção.
+- O Modo Construção registra a pausa anterior em `WorldState.buildModePreviousPaused`. Ao reabrir o jogo, restaura a pausa real anterior; salvamentos antigos com `paused: true` sem esse marcador são retomados uma vez, corrigindo partidas que ficavam visualmente no modo normal, mas com o movimento bloqueado.
 
 Outras correções de runtime feitas durante a revisão:
 - Pré-visualizações GLB recebem um identificador de geração; uma carga antiga que termina depois de outra prévia ou depois do fechamento do modal é descartada e seus recursos são liberados.
