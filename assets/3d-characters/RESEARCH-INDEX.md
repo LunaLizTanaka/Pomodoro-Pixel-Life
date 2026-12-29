@@ -66,3 +66,9 @@ Até a data desta revisão, os documentos de pesquisa foram registrados no GitHu
 ## Regra de manutenção
 
 Ao concluir novas pesquisas relevantes para Pomodoro Pixel Life, adicionar os achados ao documento temático correspondente e atualizar este índice. Registrar também decisões do usuário e distinguir claramente recursos apenas encontrados, recursos com licença verificada, arquivos efetivamente baixados e assets realmente integrados.
+
+
+## Biblioteca local do guarda-roupa
+- [assets/wardrobe/README.md](../wardrobe/README.md) — estrutura de pastas e política de importação de modelos/peças 3D.
+- [assets/wardrobe/manifests/wardrobe-assets.json](../wardrobe/manifests/wardrobe-assets.json) — catálogo inicial em JSON com fontes, formatos, licenças e status de importação.
+- Estado atual: os recursos estão catalogados, mas os binários ainda não foram baixados nem adicionados. O manifesto marca esses itens como `external`; o guarda-roupa deve listar como instalados apenas arquivos locais validados.
