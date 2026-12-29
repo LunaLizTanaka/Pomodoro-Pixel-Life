@@ -59,25 +59,35 @@ pub struct Rcol<'a> {
 }
 
 impl<'a> Rcol<'a> {
-    /// Layout: version, public count, unused, external count, internal count,
-    /// then the external keys, the internal keys, and the chunk table.
+    /// RCOL context v3 stores public/private object keys, external references,
+    /// delayed external references, then the object data table. Older contexts
+    /// use the legacy single external-reference count at offset 12.
     pub fn parse(data: &'a [u8]) -> Option<Self> {
         if data.len() < 20 {
             return None;
         }
+        let context_version = u32_at(data, 0);
         let public_chunks = u32_at(data, 4) as usize;
-        let external = u32_at(data, 12) as usize;
+        let (external_count, delayed_count) = if context_version == 3 {
+            (u32_at(data, 8) as usize, u32_at(data, 12) as usize)
+        } else {
+            (0, u32_at(data, 12) as usize)
+        };
         let internal = u32_at(data, 16) as usize;
-        if internal > 8192 || external > 8192 || public_chunks > internal {
+        if internal > 8192 || external_count > 8192 || delayed_count > 8192 ||
+            public_chunks > internal {
             return None;
         }
-        let key_bytes = external.checked_add(internal)?.checked_mul(16)?;
-        // RCOL stores internal chunk TGIs first, followed by delayed external
-        // resource TGIs. Delayed ChunkReferences address this second table.
-        let resource_key_start = 20usize.checked_add(internal.checked_mul(16)?)?;
-        let mut resource_keys = Vec::with_capacity(external);
-        for index in 0..external {
-            let key_at = resource_key_start.checked_add(index.checked_mul(16)?)?;
+        let total_keys = internal.checked_add(external_count)?.checked_add(delayed_count)?;
+        let key_bytes = total_keys.checked_mul(16)?;
+        // ChunkReference type 3 indexes the delayed-external table, which
+        // follows both the public/private object keys and regular external keys.
+        let delayed_start = 20usize.checked_add(
+            internal.checked_add(external_count)?.checked_mul(16)?
+        )?;
+        let mut resource_keys = Vec::with_capacity(delayed_count);
+        for index in 0..delayed_count {
+            let key_at = delayed_start.checked_add(index.checked_mul(16)?)?;
             let stored_instance = u64::from_le_bytes(data.get(key_at..key_at + 8)?.try_into().ok()?);
             resource_keys.push(ResourceKey {
                 instance: stored_instance.rotate_left(32),
@@ -925,6 +935,56 @@ mod malformed_resource_tests {
 
     fn write_u32(data: &mut [u8], offset: usize, value: u32) {
         data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    #[test]
+    fn resolves_delayed_lod_keys_after_regular_external_context_keys() {
+        let mut data = Vec::new();
+        write_u32_vec(&mut data, 3); // Context v3
+        write_u32_vec(&mut data, 0); // public count
+        write_u32_vec(&mut data, 1); // regular external count
+        write_u32_vec(&mut data, 1); // delayed external count
+        write_u32_vec(&mut data, 1); // object count
+
+        // Private object key (unused by this fixture).
+        append_test_resource_key(&mut data, ResourceKey {
+            instance: 0x1111_2222_3333_4444, type_id: 0xAAAAAAAA, group: 0xBBBBBBBB
+        });
+        // Regular external reference must be skipped by delayed references.
+        append_test_resource_key(&mut data, ResourceKey {
+            instance: 0x5555_6666_7777_8888, type_id: 0xCCCCCCCC, group: 0xDDDDDDDD
+        });
+        let expected = ResourceKey {
+            instance: 0x1020_3040_5060_7080, type_id: 0x01D10F34, group: 0x80000000
+        };
+        append_test_resource_key(&mut data, expected);
+        let table_at = data.len();
+        write_u32_vec(&mut data, (table_at + 8) as u32);
+        write_u32_vec(&mut data, 76); // MODL chunk length
+
+        // A MODL v0x0300 descriptor whose high-detail entry uses delayed ref #1.
+        let mut modl = b"MODL".to_vec();
+        write_u32_vec(&mut modl, 0x0300);
+        write_u32_vec(&mut modl, 1);
+        modl.extend_from_slice(&[0u8; 24]);
+        modl.extend_from_slice(&[0u8; 20]);
+        write_u32_vec(&mut modl, 0x30000001); // delayed external reference, one-based
+        write_u32_vec(&mut modl, 0); // flags
+        write_u32_vec(&mut modl, 0); // high LOD
+        write_u32_vec(&mut modl, 0); // min Z
+        write_u32_vec(&mut modl, 0); // max Z
+        assert_eq!(modl.len(), 76);
+        data.extend_from_slice(&modl);
+
+        let parsed = Rcol::parse(&data).expect("context v3 should parse");
+        assert_eq!(parsed.resource_keys, vec![expected]);
+        assert_eq!(external_lod_resource_keys(&data), vec![expected]);
+    }
+
+    fn append_test_resource_key(data: &mut Vec<u8>, key: ResourceKey) {
+        data.extend_from_slice(&key.instance.rotate_right(32).to_le_bytes());
+        write_u32_vec(data, key.type_id);
+        write_u32_vec(data, key.group);
     }
 
     #[test]
