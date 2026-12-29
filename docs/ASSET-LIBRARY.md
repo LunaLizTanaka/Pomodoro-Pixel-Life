@@ -9,69 +9,87 @@ A usuária não selecionou o Furniture Asset Pack 3D — Aline como substituto. 
 ## Estado atual do cenário
 
 - A cena ainda contém móveis procedurais de fallback.
-- src/game/world.ts ainda carrega modelos técnicos externos do pacote 3DAssets.dev para cama, escrivaninha, sofá e mesa/telefone.
+- `src/game/world.ts` ainda carrega modelos técnicos externos do pacote 3DAssets.dev para cama, escrivaninha, sofá e mesa/telefone.
 - Esses modelos são provisórios e não atendem ao objetivo visual final. Ainda não foram substituídos pelos arquivos CC da usuária.
-- public/assets/furniture/maxis-match/catalog.json continua sem modelos locais.
-- Nenhum arquivo .package enviado foi convertido, integrado ou commitado no repositório.
+- `public/assets/furniture/maxis-match/catalog.json` continua sem modelos locais.
+- Seis `.package` foram convertidos em teste local para GLB, mas nenhum GLB ou pacote original foi adicionado ao repositório ou ao cômodo.
 
-A próxima integração deve substituir os modelos provisórios com modelos convertidos dos CC selecionados, após validar geometria, textura, escala, orientação, colisão e licença.
+A próxima integração deve ligar os GLBs selecionados da Biblioteca ao catálogo e à sala, após validar geometria, texturas, escala, orientação, posição, colisão, ponto de aproximação, interação e permissão de uso.
 
 ## CC recebidos e inventariados em 2026-12-29
 
 Anexos originais:
-- LUCK.[OCT-102]locker.package
-- LUCK.[OCT-101]door.package
-- 猫猫系列CC.zip
-- 三色堇 (1).zip
-- 三色堇.zip
-- TERRY_towel basket_simri.package
-- TERRY_cosmetics shelf_simri.package
+- `LUCK.[OCT-102]locker.package`
+- `LUCK.[OCT-101]door.package`
+- `猫猫系列CC.zip`
+- `三色堇 (1).zip`
+- `三色堇.zip`
+- `TERRY_towel basket_simri.package`
+- `TERRY_cosmetics shelf_simri.package`
 
-Os dois ZIPs 三色堇 têm SHA-256 idêntico. Contagem sem duplicar a coleção: quatro pacotes individuais + 17 pacotes em 猫猫系列CC.zip + 8 em 三色堇.zip = 29 pacotes.
+Os dois ZIPs `三色堇` têm SHA-256 idêntico. Contagem sem duplicar a coleção: quatro pacotes individuais + 17 pacotes em `猫猫系列CC.zip` + 8 em `三色堇.zip` = 29 pacotes.
 
-A inspeção local identificou DBPF 2.1 nos 29 pacotes, 2.151 recursos no total, 109 recursos MODL/MLOD e 476 IMG. Esta é apenas uma leitura do índice: ainda não é uma conversão de modelos.
+A inspeção local identificou DBPF 2.1 nos 29 pacotes, 2.151 recursos no total, 29 MODL, 80 MLOD e 476 IMG.
+
+## Conversões reais de teste
+
+Seis pacotes foram convertidos com o WASM gerado pelo projeto, sem enviar os arquivos ao servidor e sem commitá-los:
+
+| Pacote | Malhas GLB | Triângulos | GLB gerado |
+|---|---:|---:|---:|
+| `TERRY_cosmetics shelf_simri.package` | 1 | 946 | 1.123.920 bytes |
+| `TERRY_towel basket_simri.package` | 1 | 597 | 1.313.732 bytes |
+| `LUCK.[OCT-102]locker.package` | 1 | 55.664 | 3.356.684 bytes |
+| `LUCK.[OCT-101]door.package` | 3 | 39.598 | 2.302.208 bytes |
+| `LUCK.[WE-113]Two-color pillow.package` (ZIP `猫猫系列CC.zip`) | 1 | 5.280 | 243.768 bytes |
+| `LUCK.[Jul-111]Bedside table with bow tie.package` (ZIP `三色堇.zip`) | 1 | 29.408 | 1.032.056 bytes |
+
+Os seis GLBs passaram por uma verificação estrutural local de GLB 2.0, incluindo chunks, bufferViews, accessors, imagens, materiais e referências. Isso não substitui a validação visual no Chrome nem significa que já estejam integrados à sala.
 
 ## Biblioteca de CC no navegador
 
-Implementado inicialmente:
-- Painel de importação para arquivos .package e .zip.
-- Leitor DBPF v2 com validação de limites e inventário de recursos.
-- Leitura ZIP de entradas stored e deflate, com verificação CRC32 e limites contra arquivos excessivos.
-- Nenhum upload automático dos anexos; os binários originais permanecem fora do GitHub.
+Implementado:
+- Painel para importar `.package` e `.zip`.
+- Leitor de índice DBPF v2 com validação de limites.
+- ZIP stored/deflate, CRC32, limites contra conteúdo excessivo e decodificação de nomes UTF-8, GBK e Info-ZIP Unicode Path.
+- Web Worker cancelável para inventário e conversão.
+- Núcleo Rust/WebAssembly baseado em `sims-package2glb`, com saída GLB e limites de memória.
+- Botão de conversão por pacote; modelos convertidos podem ser guardados em Dexie/IndexedDB.
+- Prévia 3D independente da sala com rotação e zoom; botão de download do GLB.
+- Nenhum upload automático de `.package` ou GLB; os arquivos originais e as seis saídas de teste permaneceram locais.
 
 Ainda pendente:
-- Executar a importação dos anexos pela interface no Chrome.
-- Mover descompressão e parsing para Web Worker.
-- Decodificar recursos MODL/MLOD/RCOL e texturas IMG.
-- Construir GLB com geometria, UVs, materiais, texturas e recolorações.
-- Mostrar prévia 3D e permitir seleção de variantes.
-- Guardar modelos convertidos e metadados no IndexedDB.
-- Exportar/importar backup da biblioteca.
-- Ligar cada item ao catálogo do cenário com escala, orientação, collider e ponto de interação.
+- Validar visualmente o fluxo interativo e a prévia 3D no ChromeOS e Android.
+- Exibir/selecionar recolorações e variantes de um mesmo objeto.
+- Testar pacotes com dependências externas e ampliar recursos/formatos suportados.
+- Exportar/importar backup portátil da biblioteca.
+- Ligar cada item ao catálogo do cenário com categoria, escala, rotação, posição, collider e ponto de interação.
+- Substituir os móveis provisórios somente após validar cada item no cômodo.
 
 ## Licenças e atribuição
 
 Conteúdo personalizado criado para The Sims 4 não é automaticamente liberado para uso em outro jogo ou site. A licença do criador continua sendo essencial para saber se uma malha pode ser convertida, modificada e redistribuída fora do jogo.
 
 Regras:
-- Os anexos da usuária podem ser usados para testes locais nesta conversa, mas não devem ser publicados no repositório por padrão.
-- Não incluir arquivos .package, conteúdo extraído dos jogos ou meshes/texturas de CC sem permissão.
+- Os anexos podem ser usados para testes locais; não publicar os originais ou modelos convertidos no repositório por padrão.
+- Não incluir arquivos `.package`, conteúdo extraído dos jogos ou meshes/texturas de CC sem permissão.
 - Só redistribuir assets quando a licença individual autorizar expressamente esse uso ou houver autorização escrita do criador.
 - Registrar autor, origem, URL, licença, atribuição e restrições de cada asset.
 - Não sugerir afiliação ou aprovação pela EA, Maxis ou The Sims.
-- A licença MIT de qualquer ferramenta de conversão não concede direitos sobre os assets que ela lê.
+- A licença MIT do conversor cobre o código adaptado, não concede direitos sobre os assets que ele lê.
 
 Referências:
 - EA — Política de Modificações: https://help.ea.com/pt-br/articles/the-sims/the-sims-4/mods-policy/
 - Creative Commons CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 - Conversor de referência: https://github.com/infinition/sims-package2glb
+- Avisos e licença do núcleo adaptado: `wasm-converter/THIRD_PARTY_NOTICES.md` e `wasm-converter/LICENSE.sims-package2glb`.
 
 ## Integração de um móvel convertido
 
-1. Validar o GLB em um visualizador independente e no Chrome.
+1. Abrir a prévia e conferir a aparência, materiais e texturas.
 2. Registrar origem, autor, licença e atribuição.
-3. Colocar apenas o modelo autorizado em public/assets/furniture/maxis-match/.
-4. Adicionar o item ao catalog.json com id, file, position, rotation e interaction.
-5. Ajustar escala em metros, orientação, collider e ponto de aproximação.
-6. Verificar que a personagem não atravessa o móvel e que as ações contextuais correspondem ao objeto.
-7. Não remover o fallback até o modelo convertido carregar corretamente e ser validado.
+3. Associar o modelo convertido a uma categoria/tipo de móvel.
+4. Definir posição, orientação, escala, collider e ponto de aproximação.
+5. Associar ações contextuais que façam sentido para o móvel.
+6. Verificar que a personagem não atravessa o móvel e consegue chegar ao ponto de interação.
+7. Não remover o fallback até o modelo convertido carregar corretamente e ser validado visualmente no cômodo.
