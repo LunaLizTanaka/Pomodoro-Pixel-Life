@@ -402,20 +402,22 @@ fn parse_objd(data: &[u8]) -> Option<Value> {
     }))
 }
 
-pub fn model_instances(package: &Package) -> std::collections::HashSet<u64> {
-    let mut instances = std::collections::HashSet::new();
+pub fn model_resource_keys(package: &Package) -> std::collections::HashSet<crate::rcol::ResourceKey> {
+    let mut keys = std::collections::HashSet::new();
     for resource in package.resources.iter().filter(|r| r.kind == TYPE_OBJD) {
         let Some(definition) = parse_objd(&resource.data) else { continue };
         let Some(models) = definition["models"].as_array() else { continue };
         for model in models {
-            if let Some(value) = model["instance"].as_str()
-                .and_then(|text| u64::from_str_radix(text, 16).ok())
-            {
-                instances.insert(value);
-            }
+            let Some(instance) = model["instance"].as_str()
+                .and_then(|value| u64::from_str_radix(value, 16).ok()) else { continue };
+            let Some(type_id) = model["type"].as_str()
+                .and_then(|value| u32::from_str_radix(value, 16).ok()) else { continue };
+            let Some(group) = model["group"].as_str()
+                .and_then(|value| u32::from_str_radix(value, 16).ok()) else { continue };
+            keys.insert(crate::rcol::ResourceKey { instance, type_id, group });
         }
     }
-    instances
+    keys
 }
 
 fn collect_object_definitions(package: &Package) -> Vec<Value> {

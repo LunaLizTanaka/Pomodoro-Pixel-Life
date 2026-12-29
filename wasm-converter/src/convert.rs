@@ -9,42 +9,34 @@ const MAX_DECODED_TEXTURE_PIXELS: u64 = 12 * 1024 * 1024;
 const MAX_DECODED_TEXTURES: usize = 24;
 const MAX_RECOLOUR_REFERENCES_PER_MESH: usize = 4;
 
-fn best_model_groups(package: &Package) -> Vec<(u64, Vec<Mesh>)> {
-    let mut best: HashMap<u64, (usize, Vec<Mesh>)> = HashMap::new();
-    let object_models = crate::metadata::model_instances(package);
+fn best_model_groups(package: &Package) -> Vec<(ResourceKey, Vec<Mesh>)> {
+    let mut models: HashMap<ResourceKey, Vec<Mesh>> = HashMap::new();
+    let object_models = crate::metadata::model_resource_keys(package);
 
     for resource in &package.resources {
         if resource.kind != dbpf::TYPE_MODL && resource.kind != dbpf::TYPE_MLOD {
             continue;
         }
-        // OBJD explicitly identifies the model instance used by each catalog
-        // object. Ignore unrelated meshes in the package; if a legacy package
-        // has no parsed OBJD model links, retain the previous best-effort path.
-        if !object_models.is_empty() && !object_models.contains(&resource.instance) {
+        let key = ResourceKey {
+            instance: resource.instance,
+            type_id: resource.kind,
+            group: resource.group,
+        };
+        // OBJD.Model is a full TGI key. Matching only its instance can select a
+        // different group or resource type from another object in the same CC.
+        if !object_models.is_empty() && !object_models.contains(&key) {
             continue;
         }
         let meshes = rcol::extract(&resource.data);
         if meshes.is_empty() {
             continue;
         }
-        let score: usize = meshes.iter().map(|mesh| mesh.vertices.positions.len()).sum();
-        match best.get(&resource.instance) {
-            Some((previous, _)) if *previous >= score => {}
-            _ => {
-                best.insert(resource.instance, (score, meshes));
-            }
-        }
+        models.insert(key, meshes);
     }
 
-    let mut models: Vec<(u64, usize, Vec<Mesh>)> = best
-        .into_iter()
-        .map(|(instance, (score, meshes))| (instance, score, meshes))
-        .collect();
-    models.sort_by_key(|(instance, _, _)| *instance);
+    let mut models: Vec<(ResourceKey, Vec<Mesh>)> = models.into_iter().collect();
+    models.sort_by_key(|(key, _)| (key.type_id, key.group, key.instance));
     models
-        .into_iter()
-        .map(|(instance, _, meshes)| (instance, meshes))
-        .collect()
 }
 
 fn best_models(package: &Package) -> Vec<Mesh> {
@@ -285,7 +277,7 @@ fn convert_package(package: &Package) -> Result<Vec<(String, Vec<u8>)>, String> 
     let mut outputs = Vec::with_capacity(groups.len());
     for (instance, meshes) in groups {
         let images = decoded_images(package, &meshes);
-        let name = format!("model_{instance:016X}");
+        let name = format!("model_{:08X}_{:08X}_{:016X}", instance.type_id, instance.group, instance.instance);
         let glb = convert_model_group(&meshes, &images, &name)?;
         outputs.push((name, glb));
     }
@@ -325,6 +317,9 @@ mod corpus_tests {
             "LUCK.[Jul-112]Cute wall lamp.package",
             "LUCK.[Jul-113]Circular photo frame.package",
             "LUCK.[Jul-114]Hanging cloth on the wall.package",
+            "LUCK.[OCT-101]door.package",
+            "TERRY_cosmetics shelf_simri.package",
+            "TERRY_towel basket_simri.package",
         ]
     }
 
