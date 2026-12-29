@@ -839,8 +839,8 @@ mod malformed_resource_tests {
     fn malformed_short_normal_attribute_is_ignored_without_panicking() {
         let vbuf = vec![0u8; 32];
         let elements = vec![
-            Element { usage: USAGE_POSITION, usage_index: 0, offset: 0, size: 12 },
-            Element { usage: USAGE_NORMAL, usage_index: 0, offset: 12, size: 2 },
+            Element { usage: USAGE_POSITION, usage_index: 0, format: 2, offset: 0, size: 12 },
+            Element { usage: USAGE_NORMAL, usage_index: 0, format: 5, offset: 12, size: 2 },
         ];
         let vertices = parse_vbuf(&vbuf, 16, &elements, 0, 1).expect("position is valid");
         assert_eq!(vertices.positions.len(), 1);
@@ -850,7 +850,7 @@ mod malformed_resource_tests {
     #[test]
     fn index_slice_overflow_returns_no_indices() {
         let ibuf = vec![0u8; 18];
-        assert!(parse_ibuf(&ibuf, usize::MAX, usize::MAX).is_empty());
+        assert!(parse_ibuf(&ibuf, usize::MAX, usize::MAX, 3).is_empty());
     }
 
     #[test]

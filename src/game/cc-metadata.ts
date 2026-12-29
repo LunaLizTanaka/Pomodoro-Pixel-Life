@@ -220,7 +220,8 @@ function isValidSimDataResource(value: unknown): value is CcSimDataResource {
   if (!value || typeof value !== 'object') return false;
   const item = value as Partial<CcSimDataResource>;
   return typeof item.instance === 'string' && typeof item.type === 'string' &&
-    typeof item.group === 'string' && Number.isFinite(item.byteLength) && item.byteLength >= 0;
+    typeof item.group === 'string' && typeof item.byteLength === 'number' &&
+    Number.isFinite(item.byteLength) && item.byteLength >= 0;
 }
 
 function isValidResourceKey(value: unknown): value is CcResourceKey {
@@ -486,7 +487,13 @@ export function resolveSlotTypeSet(
     clientOnlyParenting: imported.clientOnlyParenting,
     forceFullFootprintChecks: imported.forceFullFootprintChecks
   };
-  return BUILTIN_SLOT_TYPE_SETS[normalized];
+  const builtIn = BUILTIN_SLOT_TYPE_SETS[normalized];
+  return builtIn ? {
+    name: builtIn.name,
+    slotTypes: builtIn.slotTypes,
+    clientOnlyParenting: builtIn.clientOnlyParenting ?? false,
+    forceFullFootprintChecks: builtIn.forceFullFootprintChecks ?? false
+  } : undefined;
 }
 
 export function getSlotCompatibility(
