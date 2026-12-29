@@ -1,0 +1,49 @@
+{
+  "source": "3DAssets.dev — Bedroom and Living Room Furniture",
+  "sourceUrl": "https://3dassets.dev/packs/bedroom-and-living-room-furniture",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "unit": "metres",
+  "upAxis": "Y",
+  "assets": [
+    {
+      "id": "bed",
+      "name": "Double Bed Upholstered",
+      "url": "https://cdn.3dassets.dev/assets/38770/v1/model.glb",
+      "dimensionsMeters": [
+        1.71,
+        1.105,
+        2.19
+      ]
+    },
+    {
+      "id": "desk",
+      "name": "Desk Writing",
+      "url": "https://cdn.3dassets.dev/assets/38795/v1/model.glb",
+      "dimensionsMeters": [
+        1.4,
+        0.71
+      ]
+    },
+    {
+      "id": "sofa",
+      "name": "Sofa Three Seat",
+      "url": "https://cdn.3dassets.dev/assets/38778/v1/model.glb",
+      "dimensionsMeters": [
+        2.5,
+        0.99,
+        0.92
+      ]
+    },
+    {
+      "id": "phone",
+      "name": "Coffee Table Rect",
+      "url": "https://cdn.3dassets.dev/assets/38790/v1/model.glb",
+      "dimensionsMeters": [
+        1.2,
+        0.466,
+        0.6
+      ]
+    }
+  ]
+}
