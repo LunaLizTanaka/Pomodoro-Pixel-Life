@@ -481,6 +481,37 @@ fn parse_slot_parts(data: &[u8], at: &mut usize, count: usize, slotted: bool) ->
     Some(slots)
 }
 
+fn parse_cone_slots(data: &[u8], at: &mut usize, count: usize) -> Option<Vec<Value>> {
+    if count > 4096 { return None; }
+    let mut names = Vec::with_capacity(count);
+    let mut bones = Vec::with_capacity(count);
+    for _ in 0..count { names.push(u32_at(data, *at)?); *at += 4; }
+    for _ in 0..count { bones.push(u32_at(data, *at)?); *at += 4; }
+
+    let mut transforms = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut rows = Vec::with_capacity(9);
+        for _ in 0..9 {
+            rows.push(f32_at(data, *at)?);
+            *at += 4;
+        }
+        transforms.push(rows);
+    }
+    let mut cones = Vec::with_capacity(count);
+    for _ in 0..count {
+        let radius = f32_at(data, *at)?;
+        let angle = f32_at(data, *at + 4)?;
+        *at += 8;
+        cones.push(json!({"radius": radius, "angle": angle}));
+    }
+    Some((0..count).map(|index| json!({
+        "slotNameHash": names[index],
+        "boneNameHash": bones[index],
+        "rotationRows": transforms[index],
+        "cone": cones[index]
+    })).collect())
+}
+
 fn parse_rslt_slots(data: &[u8]) -> Option<Value> {
     if data.len() < 28 || data.get(0..4)? != b"RSLT" { return None; }
     let version = u32_at(data, 4)?;
@@ -493,10 +524,8 @@ fn parse_rslt_slots(data: &[u8]) -> Option<Value> {
     if [route_count, container_count, effect_count, ik_count, cone_count].iter().any(|count| *count > 4096) {
         return None;
     }
-    // Current TS4 RSLT v8 uses the same Part/SlottedPart arrays as the
-    // documented s4pi reader. Cone slots are not used by these Build/Buy CCs.
-    if cone_count != 0 { return None; }
-
+    // Current TS4 RSLT uses the same Part/SlottedPart/ConePart arrays as
+    // the documented s4pi reader.
     let mut at = 28usize;
     let routes = parse_slot_parts(data, &mut at, route_count, false)?;
     if route_count > 0 && !parse_slot_offsets(data, &mut at) { return None; }
@@ -506,13 +535,16 @@ fn parse_rslt_slots(data: &[u8]) -> Option<Value> {
     if effect_count > 0 && !parse_slot_offsets(data, &mut at) { return None; }
     let inverse_kinematics = parse_slot_parts(data, &mut at, ik_count, false)?;
     if ik_count > 0 && !parse_slot_offsets(data, &mut at) { return None; }
+    let cones = parse_cone_slots(data, &mut at, cone_count)?;
+    if cone_count > 0 && !parse_slot_offsets(data, &mut at) { return None; }
 
     Some(json!({
         "version": version,
         "routes": routes,
         "containers": containers,
         "effects": effects,
-        "inverseKinematicsTargets": inverse_kinematics
+        "inverseKinematicsTargets": inverse_kinematics,
+        "cones": cones
     }))
 }
 
