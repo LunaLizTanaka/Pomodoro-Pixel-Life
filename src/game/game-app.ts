@@ -41,6 +41,8 @@ export class GameApp{
  private disposed=false;
  private ticking=false;
  private dragStart:{x:number;y:number}|null=null;
+ private buildMode=false;
+ private furnitureDeleteButtons=new Map<string,HTMLButtonElement>();
 
  constructor(){
   const canvas=document.getElementById('world-canvas');
@@ -108,6 +110,7 @@ export class GameApp{
   this.canvas.addEventListener('pointerdown',this.onPointerDown);
   this.canvas.addEventListener('pointerup',this.onPointerUp);
   this.el('save-character-button').addEventListener('click',()=>void this.saveCharacter());
+  this.el('build-mode-toggle').addEventListener('click',()=>this.toggleBuildMode());
   this.el('close-object-menu').addEventListener('click',()=>{this.selected=null;this.drawActions();});
   document.querySelectorAll<HTMLButtonElement>('[data-room-dx],[data-room-dz]').forEach(button=>{
    button.addEventListener('click',()=>this.moveSelectedFurniture(
@@ -323,6 +326,7 @@ export class GameApp{
    const note=document.createElement('small');note.className='helper-text';
    note.textContent='Nenhum móvel personalizado colocado. Converta um pacote e use “Colocar no cômodo”.';list.append(note);
   }
+  this.furnitureDeleteButtons.clear();
   for(const placement of placements){
    const card=document.createElement('article');
    card.className='cc-result-item room-furniture-item'+(placement.id===this.selectedPlacedFurnitureId?' is-selected':'');
@@ -337,7 +341,9 @@ export class GameApp{
     this.selectPlacedFurniture(placement);
     this.drawRoomFurniture();this.drawActions();
    });
-   card.append(title,detail,select);list.append(card);
+   const remove=document.createElement('button');remove.type='button';remove.className='room-furniture-inline-delete';remove.textContent='×';remove.title='Excluir móvel do cômodo';remove.setAttribute('aria-label','Excluir '+placement.name+' do cômodo');
+   remove.addEventListener('click',()=>{this.selectedPlacedFurnitureId=placement.id;void this.removeSelectedFurniture();});
+   card.append(title,detail,select,remove);list.append(card);
   }
   const current=placements.find(item=>item.id===this.selectedPlacedFurnitureId);
   controls.hidden=!current;selectedLabel.textContent=current?current.name:'';
@@ -445,6 +451,40 @@ export class GameApp{
   this.say('Móvel removido do cômodo. O modelo continua salvo na Biblioteca de CC.');
  }
 
+ private toggleBuildMode():void{
+  this.buildMode=!this.buildMode;
+  document.body.classList.toggle('is-build-mode',this.buildMode);
+  const button=this.el<HTMLButtonElement>('build-mode-toggle');
+  button.setAttribute('aria-pressed',String(this.buildMode));
+  button.textContent=this.buildMode?'Sair da construção':'Construir';
+  this.drawRoomFurniture();this.updateFurnitureDeleteButtons();
+ }
+
+ private updateFurnitureDeleteButtons():void{
+  const host=this.el<HTMLDivElement>('furniture-delete-overlay');
+  const activeIds=new Set((this.world.placedFurniture??[]).map(item=>item.id));
+  for(const [id,button] of this.furnitureDeleteButtons){
+   if(!activeIds.has(id)){button.remove();this.furnitureDeleteButtons.delete(id);}
+  }
+  if(!this.buildMode){host.replaceChildren();this.furnitureDeleteButtons.clear();return;}
+  for(const placement of this.world.placedFurniture??[]){
+   const runtime=this.placedFurniture.get(placement.id);if(!runtime)continue;
+   let button=this.furnitureDeleteButtons.get(placement.id);
+   if(!button){
+    button=document.createElement('button');button.type='button';button.className='world-furniture-delete';button.textContent='×';
+    button.title='Excluir móvel';button.setAttribute('aria-label','Excluir '+placement.name);
+    button.addEventListener('click',event=>{event.stopPropagation();this.selectedPlacedFurnitureId=placement.id;void this.removeSelectedFurniture();});
+    this.furnitureDeleteButtons.set(placement.id,button);host.append(button);
+   }
+   const position=runtime.root.getWorldPosition(new THREE.Vector3());position.y+=.85;position.project(this.camera);
+   const rect=this.canvas.getBoundingClientRect();
+   const x=(position.x*.5+.5)*rect.width,y=(-position.y*.5+.5)*rect.height;
+   const visible=position.z>-1&&position.z<1&&x>=0&&x<=rect.width&&y>=0&&y<=rect.height;
+   button.hidden=!visible;
+   if(visible){button.style.left=x+'px';button.style.top=y+'px';}
+  }
+ }
+
  private resize():void{
   const width=this.canvas.clientWidth||1,height=this.canvas.clientHeight||1;
   this.camera.aspect=width/height;this.camera.updateProjectionMatrix();this.renderer.setSize(width,height,false);
@@ -454,7 +494,7 @@ export class GameApp{
   if(this.disposed)return;
   this.frame=requestAnimationFrame(this.animate);
   const delta=Math.min(this.clock.getDelta(),.05);
-  this.controls.update();this.moveCharacter(delta);
+  this.controls.update();this.moveCharacter(delta);this.updateFurnitureDeleteButtons();
   this.controls.target.lerp(new THREE.Vector3(this.actor.position.x,this.actor.position.y+.95,this.actor.position.z),Math.min(1,delta*2.4));
   for(const item of this.furniture.values())item.update(delta);
   this.avatar?.vrm.update(delta);
