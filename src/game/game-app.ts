@@ -549,6 +549,8 @@ export class GameApp{
   }else{
    this.buildModeWasPaused=this.world.paused;
    this.buildMode=true;
+   this.clearMovement();
+   this.pendingActivityId=null;
    this.world={...this.world,paused:true,updatedAt:Date.now()};
   }
   document.body.classList.toggle('is-build-mode',this.buildMode);
@@ -914,8 +916,13 @@ export class GameApp{
   this.el('clock-label').textContent=formatGameTime(this.world.minuteOfDay);
  }
  private syncTimeControls():void{
-  this.el<HTMLButtonElement>('pause-button').textContent=this.world.paused?'Retomar':'Pausar';
-  document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button=>button.classList.toggle('is-active',Number(button.dataset.speed)===this.world.speed));
+  const pause=this.el<HTMLButtonElement>('pause-button');
+  pause.textContent=this.world.paused?'Retomar':'Pausar';
+  pause.disabled=this.buildMode;
+  document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button=>{
+   button.classList.toggle('is-active',Number(button.dataset.speed)===this.world.speed);
+   button.disabled=this.buildMode;
+  });
  }
  private async saveWorld():Promise<void>{
   if(!this.persistenceReady)return;
