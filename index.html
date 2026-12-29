@@ -2,19 +2,19 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<meta name="theme-color" content="#f7dde1"/><meta name="description" content="Pomodoro Pixel Life — protótipo de simulação de vida 3D."/>
+<meta name="theme-color" content="#eaf4f1"/><meta name="description" content="Pomodoro Pixel Life — protótipo de simulação de vida 3D."/>
 <title>Pomodoro Pixel Life</title>
 </head>
 <body>
 <div id="app">
 <header class="topbar">
- <div class="brand"><span class="brand-mark">✦</span><div><strong>Pomodoro Pixel Life</strong><small>simulação de vida · protótipo 0.1</small></div></div>
- <div class="world-clock"><span id="day-label">Dia 1</span><strong id="clock-label">08:00</strong></div>
- <div class="time-controls"><button id="build-mode-toggle" class="button button-primary" type="button" aria-pressed="false">Construir</button><button id="pause-button" class="button button-soft">Pausar</button><button class="speed-button is-active" data-speed="1">1×</button><button class="speed-button" data-speed="2">2×</button><button class="speed-button" data-speed="4">4×</button></div>
+ <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div><strong>Pomodoro Pixel Life</strong><small>LIVE MODE <span aria-hidden="true">·</span> SIMULAÇÃO DE VIDA</small></div></div>
+ <div class="world-clock" aria-label="Relógio do mundo"><span id="day-label">Dia 1</span><strong id="clock-label">08:00</strong></div>
+ <div class="time-controls" aria-label="Controles da simulação"><button id="build-mode-toggle" class="button button-primary" type="button" aria-pressed="false">⌂ &nbsp;Modo Construção</button><span class="toolbar-divider" aria-hidden="true"></span><button id="pause-button" class="button button-soft" type="button">Ⅱ &nbsp;Pausar</button><div class="speed-group" role="group" aria-label="Velocidade do jogo"><button class="speed-button is-active" data-speed="1" aria-label="Velocidade normal">1×</button><button class="speed-button" data-speed="2" aria-label="Velocidade dupla">2×</button><button class="speed-button" data-speed="4" aria-label="Velocidade quádrupla">4×</button></div></div>
 </header>
 <main class="layout">
 <section class="world-panel">
- <div class="scene-heading"><div><span class="eyebrow">AMBIENTE ATUAL</span><h1>Meu primeiro lar</h1></div><span class="scene-tip">Arraste para girar · pinça para aproximar · toque no chão para andar · toque em móveis CC para editar</span></div>
+ <div class="scene-heading"><div><span class="eyebrow">MEU MUNDO · LOTE RESIDENCIAL</span><h1>Minha casa</h1></div><span class="scene-tip">Arraste para girar · aproxime com dois dedos · toque no chão para caminhar</span></div>
  <div class="scene-wrap">
   <canvas id="world-canvas" aria-label="Cena 3D do cômodo inicial"></canvas>
   <div id="scene-loading" class="scene-loading">Preparando o ambiente 3D…</div>
@@ -28,10 +28,10 @@
    <div id="object-menu-actions" class="object-menu-actions"></div>
   </section>
  </div>
- <div class="scene-footer"><div class="character-summary"><div class="avatar-icon">✧</div><div><strong id="active-character-name">Personagem</strong><small id="character-file-status">Avatar demonstrativo · importe um VRM</small></div></div><div id="feedback" class="feedback" role="status" aria-live="polite">Selecione um móvel para ver as atividades.</div></div>
+ <div class="scene-footer"><div class="character-summary"><div class="avatar-icon" aria-hidden="true">✧</div><div><strong id="active-character-name">Personagem</strong><small id="character-file-status">Avatar demonstrativo · importe um VRM</small></div></div><div id="feedback" class="feedback" role="status" aria-live="polite">Selecione um móvel para ver as atividades.</div></div>
 </section>
 <aside class="sidebar">
- <section class="side-card character-card"><div class="card-heading"><div><span class="eyebrow">PERSONAGEM</span><h2>Minha pessoa</h2></div><span class="card-symbol">♡</span></div>
+ <section class="side-card character-card"><div class="card-heading"><div><span class="eyebrow">MEU SIM</span><h2>Meu Sim</h2></div><span class="card-symbol">♡</span></div>
  <label class="field-label" for="character-select">Biblioteca</label><select id="character-select" class="field-control"><option value="">Personagem demonstrativo</option></select>
  <label class="field-label" for="character-name">Nome</label><input id="character-name" class="field-control" maxlength="40" value="Personagem"/>
  <div class="import-grid"><label class="file-button" for="vroid-input">＋ Arquivo .vroid</label><label class="file-button" for="vrm-input">＋ Avatar .vrm</label>
@@ -90,9 +90,9 @@
   </div>
  </section>
  </div>
- <section class="side-card"><div class="card-heading"><div><span class="eyebrow">ESTADO ATUAL</span><h2>Necessidades</h2></div><span class="card-symbol">☼</span></div><div id="needs-list" class="meter-list"></div></section>
- <section class="side-card"><div class="card-heading"><div><span class="eyebrow">PROGRESSO</span><h2>Habilidades</h2></div><span class="card-symbol">✧</span></div><div id="skills-list" class="skills-list"></div></section>
- <section class="side-card interaction-card"><div class="card-heading"><div><span class="eyebrow">INTERAÇÕES</span><h2 id="interaction-title">Escolha um objeto</h2></div><span class="card-symbol">⌁</span></div><p id="interaction-description" class="helper-text">Clique na cama, mesa, cozinha, banheiro, sofá, planta ou celular para descobrir as atividades.</p><div id="interaction-actions" class="action-list"></div></section>
+ <section class="side-card needs-card"><div class="card-heading"><div><span class="eyebrow">ESTADO DO SIM</span><h2>Necessidades</h2></div><span class="card-symbol">☼</span></div><div id="needs-list" class="meter-list"></div></section>
+ <section class="side-card skills-card"><div class="card-heading"><div><span class="eyebrow">PROGRESSO PESSOAL</span><h2>Habilidades</h2></div><span class="card-symbol">✧</span></div><div id="skills-list" class="skills-list"></div></section>
+ <section class="side-card interaction-card"><div class="card-heading"><div><span class="eyebrow">PAINEL DE AÇÕES</span><h2 id="interaction-title">Escolha um objeto</h2></div><span class="card-symbol">⌁</span></div><p id="interaction-description" class="helper-text">Selecione um objeto interativo no cômodo para descobrir as atividades disponíveis.</p><div id="interaction-actions" class="action-list"></div></section>
  <section class="side-card save-card"><div class="save-status"><span class="status-dot"></span><span id="save-status-text">Aguardando armazenamento local</span></div><small>Personagens e arquivos ficam neste navegador. Nenhum arquivo é enviado automaticamente a servidores.</small></section>
 </aside>
 </main>
