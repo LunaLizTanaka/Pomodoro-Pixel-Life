@@ -32,6 +32,8 @@ export class GameApp{
  private character=createDefaultCharacter();
  private world:WorldState=createDefaultWorld();
  private avatar:LoadedAvatar|null=null;
+ private avatarLoadToken=0;
+ private characterSelectionToken=0;
  private selected:InteractableObject|null=null;
  private destination:THREE.Vector3|null=null;
  private movementPath:THREE.Vector3[]=[];
@@ -721,25 +723,59 @@ export class GameApp{
  }
 
  private async setCharacter(record:CharacterRecord):Promise<void>{
+  const selectionToken=++this.characterSelectionToken;
   this.character=record;this.world={...this.world,activeCharacterId:record.id};
   this.el<HTMLInputElement>('character-name').value=record.name;
   this.el('active-character-name').textContent=record.name;
   this.el<HTMLSelectElement>('character-select').value=record.id;
   await this.replaceAvatar(record.vrmFile,record.vrmFileName);
+  if(this.disposed||selectionToken!==this.characterSelectionToken)return;
   this.el('character-file-status').textContent=record.vrmFileName
    ?record.vrmFileName+(record.sourceVroidName?' · .vroid associado':'')
    :record.sourceVroidName?'.vroid preservado · falta importar .vrm':'Avatar demonstrativo · importe um VRM';
   this.drawNeeds();this.drawSkills();this.drawActions();await this.saveWorld();
  }
 
+ private disposeActorContents():void{
+  const hadAvatar=Boolean(this.avatar);
+  if(this.avatar){this.avatar.dispose();this.avatar=null;}
+  if(!hadAvatar){
+   for(const child of [...this.actor.children]){
+    child.traverse(object=>{
+     if(!(object instanceof THREE.Mesh))return;
+     object.geometry.dispose();
+     for(const material of (Array.isArray(object.material)?object.material:[object.material])){
+      for(const value of Object.values(material))if(value instanceof THREE.Texture)value.dispose();
+      material.dispose();
+     }
+    });
+   }
+  }
+  this.actor.clear();
+ }
+
  private async replaceAvatar(blob?:Blob,filename?:string):Promise<void>{
-  this.avatar?.dispose();this.avatar=null;this.actor.clear();
-  if(!blob){this.actor.add(createPlaceholderCharacter());return;}
+  const requestToken=++this.avatarLoadToken;
+  this.disposeActorContents();
+  if(!blob){
+   if(!this.disposed&&requestToken===this.avatarLoadToken)this.actor.add(createPlaceholderCharacter());
+   return;
+  }
   try{
    const {loadVrmAvatar}=await import('./vrm-loader');
    const loaded=await loadVrmAvatar(new File([blob],filename||'avatar.vrm',{type:'model/vrm'}));
-   this.avatar=loaded;this.actor.add(loaded.root);this.say('Avatar VRM carregado no ambiente 3D.');
-  }catch(error){this.actor.add(createPlaceholderCharacter());this.say('Falha ao carregar VRM: '+this.errorText(error),true);}
+   if(this.disposed||requestToken!==this.avatarLoadToken){
+    loaded.dispose();
+    return;
+   }
+   this.avatar=loaded;
+   this.actor.add(loaded.root);
+   this.say('Avatar VRM carregado no ambiente 3D.');
+  }catch(error){
+   if(this.disposed||requestToken!==this.avatarLoadToken)return;
+   this.actor.add(createPlaceholderCharacter());
+   this.say('Falha ao carregar VRM: '+this.errorText(error),true);
+  }
  }
 
  private fillCharacterSelect(records:CharacterRecord[]):void{
@@ -890,12 +926,13 @@ export class GameApp{
  }
  private errorText(error:unknown):string{return error instanceof Error?error.message:String(error);}
  destroy():void{
-  this.disposed=true;window.clearInterval(this.timer);window.cancelAnimationFrame(this.frame);
+  this.disposed=true;this.avatarLoadToken+=1;this.characterSelectionToken+=1;
+  window.clearInterval(this.timer);window.cancelAnimationFrame(this.frame);
   window.removeEventListener('resize',this.onResize);this.canvas.removeEventListener('pointerdown',this.onPointerDown);
   this.canvas.removeEventListener('pointerup',this.onPointerUp);
   window.removeEventListener('ppl:place-cc-asset',this.onPlaceCcAsset);
   window.removeEventListener('ppl:delete-cc-asset',this.onDeleteCcAsset);
-  this.avatar?.dispose();
+  this.disposeActorContents();
   this.controls.dispose();this.renderer.dispose();void database.close();
  }
 }
