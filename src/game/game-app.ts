@@ -7,7 +7,7 @@ import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,
 import type {LoadedAvatar} from './vrm-loader';
 import type {CharacterRecord,FurnitureAnchor,FurnitureInteractionId,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
 import {findNearestWalkablePoint,findPathAroundColliders,moveWithFurnitureCollisions,ROOM_WALK_BOUNDS,type Collider2D} from './collision';
-import {clampFurnitureHeight,clampFurniturePosition,clampFurnitureScale,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
+import {clampFurnitureHeight,clampFurnitureLocalPosition,clampFurniturePosition,clampFurnitureScale,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
 import {defaultAnchorHeight,getContainerSlots,getManifestAnchor,getManifestSlotDecoSize,getPlacementFootprint,normalizeCcAssetManifest,type CcAssetManifest, type ResolvedContainerSlot} from './cc-metadata';
 
 const MAX_FILE_BYTES=100*1024*1024;
@@ -343,9 +343,39 @@ export class GameApp{
  }
 
  private async restorePlacedFurniture():Promise<void>{
-  for(const placement of this.world.placedFurniture??[]){
-   try{await this.loadPlacedFurnitureRuntime(placement);}
-   catch(error){console.warn('Móvel personalizado não pôde ser restaurado: '+placement.name,error);}
+  const pending=[...(this.world.placedFurniture??[])];
+  const restored=new Map<string,FurniturePlacement>();
+  while(pending.length){
+   const readyIndex=pending.findIndex(placement=>
+    !placement.parentFurnitureId||this.placedFurniture.has(placement.parentFurnitureId)
+   );
+   if(readyIndex<0){
+    // A missing/corrupt parent must not prevent the rest of the local room
+    // from loading. Detach unresolved children and keep their saved position.
+    const orphan=pending.shift()!;
+    const detached={...orphan};
+    delete detached.parentFurnitureId;
+    delete detached.parentSlotResourceKey;
+    delete detached.parentSlotIndex;
+    delete detached.slotRotationRows;
+    try{
+     await this.loadPlacedFurnitureRuntime(detached);
+     restored.set(orphan.id,detached);
+    }catch(error){console.warn('Móvel personalizado não pôde ser restaurado: '+orphan.name,error);}
+    continue;
+   }
+   const [placement]=pending.splice(readyIndex,1);
+   try{
+    const loaded=await this.loadPlacedFurnitureRuntime(placement);
+    if(loaded)restored.set(placement.id,placement);
+   }catch(error){console.warn('Móvel personalizado não pôde ser restaurado: '+placement.name,error);}
+  }
+  if(restored.size){
+   this.world={
+    ...this.world,
+    placedFurniture:(this.world.placedFurniture??[]).map(item=>restored.get(item.id)??item)
+   };
+   await this.saveWorld();
   }
   this.refreshTargets();
  }
@@ -400,7 +430,9 @@ export class GameApp{
    ?this.placedFurniture.get(placement.parentFurnitureId)
    :undefined;
   const root=new THREE.Group();
-  const y=Number.isFinite(placement.y)?clampFurnitureHeight(placement.y as number):defaultAnchorHeight(anchor);
+  const y=Number.isFinite(placement.y)
+   ?(placement.parentFurnitureId?(placement.y as number):clampFurnitureHeight(placement.y as number))
+   :defaultAnchorHeight(anchor);
   const z=anchor==='wall'&&placement.anchor===undefined?-2.78:placement.z;
   root.name=placement.name;root.position.set(placement.x,y,z);
   root.scale.setScalar(placement.scale??1);
@@ -584,7 +616,7 @@ export class GameApp{
   const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
   const runtime=current?this.placedFurniture.get(current.id):undefined;
   if(!current||!runtime)return;
-  const y=clampFurnitureHeight(value);
+  const y=current.parentFurnitureId?Math.max(-10,Math.min(10,value)):clampFurnitureHeight(value);
   runtime.root.position.y=y;
   this.el<HTMLElement>('room-furniture-height-value').textContent=y.toFixed(2);
   void this.saveFurniturePlacements((this.world.placedFurniture??[]).map(item=>
@@ -625,9 +657,11 @@ export class GameApp{
   const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
   const runtime=current?this.placedFurniture.get(current.id):undefined;
   if(!current||!runtime)return;
-  const position=clampFurniturePosition(current.x+dx,current.anchor==='wall'||runtime.manifest.anchor==='wall'?-2.78:current.z+dz);
+  const position=current.parentFurnitureId
+   ?clampFurnitureLocalPosition(current.x+dx,current.z+dz)
+   :clampFurniturePosition(current.x+dx,current.anchor==='wall'||runtime.manifest.anchor==='wall'?-2.78:current.z+dz);
   runtime.root.position.x=position.x;
-  if(current.anchor!=='wall'&&runtime.manifest.anchor!=='wall')runtime.root.position.z=position.z;
+  if(current.parentFurnitureId||current.anchor!=='wall'&&runtime.manifest.anchor!=='wall')runtime.root.position.z=position.z;
   void this.saveFurniturePlacements((this.world.placedFurniture??[]).map(item=>
    item.id===current.id?{...item,x:position.x,z:position.z}:item
   ));
