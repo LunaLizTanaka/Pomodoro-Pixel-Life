@@ -5,6 +5,7 @@ import {
   getManifestSlotDecoSize,
   getPlacementFootprint,
   getPrimaryObjectDefinition,
+  getSlotCompatibility,
   normalizeCcAssetManifest,
   type CcAssetManifest
 } from '../src/game/cc-metadata';
