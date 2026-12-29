@@ -41,10 +41,6 @@ const KIND_NAMES = new Map<number, string>([
   [TYPE_IMG, 'IMG · textura'],
   [TYPE_MODL, 'MODL · descritor de modelo'],
   [TYPE_MLOD, 'MLOD · malha 3D'],
-  [0x0341e2a1, 'RIG · rig'],
-  [0x033a1435, 'CASP · peça CAS'],
-  [0x015a1849, 'GEOM · geometria'],
-  [0x01d0e75d, 'RSLT · recurso']
 ]);
 
 function readU16(view: DataView, offset: number, limit: number): number {
