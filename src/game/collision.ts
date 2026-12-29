@@ -218,7 +218,13 @@ export function findPathAroundColliders(
       gridSize <= 0 || bounds.minX >= bounds.maxX || bounds.minZ >= bounds.maxZ) return null;
 
   const safeStart = findNearestWalkablePoint(start, radius, 0.8, colliders, bounds);
-  const safeDestination = findNearestWalkablePoint(destination, radius, 1.2, colliders, bounds);
+  // Clamp out-of-room taps to the nearest reachable edge instead of rejecting
+  // the entire move because the pointer ray landed just beyond the floor.
+  const boundedDestination = {
+    x: Math.max(bounds.minX, Math.min(bounds.maxX, destination.x)),
+    z: Math.max(bounds.minZ, Math.min(bounds.maxZ, destination.z))
+  };
+  const safeDestination = findNearestWalkablePoint(boundedDestination, radius, 1.2, colliders, bounds);
   if (!safeStart || !safeDestination) return null;
   if (segmentIsWalkable(safeStart, safeDestination, radius, colliders, bounds)) {
     return distance(safeStart, safeDestination) < 0.025 ? [] : [safeDestination];
