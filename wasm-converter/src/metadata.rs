@@ -548,6 +548,167 @@ fn parse_rslt_slots(data: &[u8]) -> Option<Value> {
     }))
 }
 
+const TYPE_SLOT_TYPE_SET: u32 = 0x3F163505;
+const TYPE_SLOT_TYPE: u32 = 0x69A5DAA4;
+const TYPE_SIMDATA: u32 = 0x545AC67A;
+
+fn xml_root_tag(xml: &str) -> Option<&str> {
+    let xml = xml.trim_start_matches('\u{feff}').trim_start();
+    let open = xml.find("<I ").or_else(|| xml.find("<I\\n"))?;
+    let end = xml[open..].find('>')? + open;
+    Some(&xml[open..=end])
+}
+
+fn xml_attribute(tag: &str, key: &str) -> Option<String> {
+    let needle = format!("{key}=\"");
+    let start = tag.find(&needle)? + needle.len();
+    let end = tag[start..].find('"')? + start;
+    Some(tag[start..end].to_string())
+}
+
+fn parse_tuning_instance(value: &str) -> Option<u64> {
+    let value = value.trim();
+    if let Some(hex) = value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")) {
+        u64::from_str_radix(hex, 16).ok()
+    } else {
+        value.parse::<u64>().ok()
+    }
+}
+
+fn xml_text_elements(xml: &str) -> Vec<Value> {
+    let mut result = Vec::new();
+    let mut cursor = 0usize;
+    while let Some(relative) = xml[cursor..].find("<T n=\"") {
+        let start = cursor + relative;
+        let Some(tag_end_rel) = xml[start..].find('>') else { break };
+        let tag_end = start + tag_end_rel;
+        let Some(close_rel) = xml[tag_end + 1..].find("</T>") else { break };
+        let close = tag_end + 1 + close_rel;
+        let tag = &xml[start..=tag_end];
+        let name = xml_attribute(tag, "n").unwrap_or_default();
+        let value = xml[tag_end + 1..close].trim();
+        if !name.is_empty() && value.len() <= 4096 {
+            result.push(json!({"name": name, "value": value}));
+        }
+        cursor = close + 4;
+        if result.len() >= 256 { break; }
+    }
+    result
+}
+
+fn xml_slot_type_names(xml: &str) -> Vec<String> {
+    let Some(list_start) = xml.find("<L n=\"slot_types\"") else { return Vec::new() };
+    let Some(open_end_rel) = xml[list_start..].find('>') else { return Vec::new() };
+    let body_start = list_start + open_end_rel + 1;
+    let Some(close_rel) = xml[body_start..].find("</L>") else { return Vec::new() };
+    let body = &xml[body_start..body_start + close_rel];
+    let mut result = Vec::new();
+    let mut cursor = 0usize;
+    while let Some(relative) = body[cursor..].find("<T>") {
+        let start = cursor + relative + 3;
+        let Some(end_rel) = body[start..].find("</T>") else { break };
+        let end = start + end_rel;
+        let name = body[start..end].trim();
+        if !name.is_empty() && name.len() <= 256 {
+            result.push(name.to_string());
+        }
+        cursor = end + 4;
+        if result.len() >= 256 { break; }
+    }
+    result
+}
+
+fn parse_slot_type_set_resource(resource: &crate::dbpf::Resource, package: &Package) -> Option<Value> {
+    let xml = std::str::from_utf8(&resource.data).ok()?;
+    let root = xml_root_tag(xml)?;
+    if xml_attribute(root, "c").as_deref() != Some("SlotTypeSet")
+        || xml_attribute(root, "i").as_deref() != Some("slot_type_set") {
+        return None;
+    }
+    let name = xml_attribute(root, "n").unwrap_or_default();
+    if name.is_empty() || name.len() > 256 { return None; }
+    let xml_instance = xml_attribute(root, "s").and_then(|value| parse_tuning_instance(&value));
+    let companion_data: Vec<Value> = package.resources.iter()
+        .filter(|candidate| candidate.kind == TYPE_SIMDATA && candidate.instance == resource.instance)
+        .map(|candidate| json!({
+            "instance": format!("{:016X}", candidate.instance),
+            "type": format!("{:08X}", candidate.kind),
+            "group": format!("{:08X}", candidate.group),
+            "byteLength": candidate.data.len()
+        }))
+        .collect();
+    let fields = xml_text_elements(xml);
+    let field_bool = |key: &str| -> bool {
+        fields.iter().find(|field| field["name"].as_str() == Some(key))
+            .and_then(|field| field["value"].as_str())
+            .is_some_and(|value| value.eq_ignore_ascii_case("true") || value == "1")
+    };
+    Some(json!({
+        "instance": format!("{:016X}", resource.instance),
+        "type": format!("{:08X}", resource.kind),
+        "group": format!("{:08X}", resource.group),
+        "name": name,
+        "xmlInstance": xml_instance.map(|value| format!("{value:016X}")),
+        "xmlInstanceMatchesResource": xml_instance.is_none_or(|value| value == resource.instance),
+        "slotTypes": xml_slot_type_names(xml),
+        "clientOnlyParenting": field_bool("client_only_parenting"),
+        "forceFullFootprintChecks": field_bool("force_full_footprint_checks"),
+        "fields": fields,
+        "dataCompanions": companion_data
+    }))
+}
+
+fn parse_slot_type_resource(resource: &crate::dbpf::Resource) -> Option<Value> {
+    let xml = std::str::from_utf8(&resource.data).ok()?;
+    let root = xml_root_tag(xml)?;
+    if xml_attribute(root, "c").as_deref() != Some("SlotType")
+        || xml_attribute(root, "i").as_deref() != Some("slot_type") {
+        return None;
+    }
+    let name = xml_attribute(root, "n").unwrap_or_default();
+    if name.is_empty() || name.len() > 256 { return None; }
+    let xml_instance = xml_attribute(root, "s").and_then(|value| parse_tuning_instance(&value));
+    Some(json!({
+        "instance": format!("{:016X}", resource.instance),
+        "type": format!("{:08X}", resource.kind),
+        "group": format!("{:08X}", resource.group),
+        "name": name,
+        "xmlInstance": xml_instance.map(|value| format!("{value:016X}")),
+        "xmlInstanceMatchesResource": xml_instance.is_none_or(|value| value == resource.instance),
+        "fields": xml_text_elements(xml)
+    }))
+}
+
+fn collect_slot_tuning_resources(package: &Package) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
+    let mut sets = Vec::new();
+    let mut slot_types = Vec::new();
+    let mut sim_data = Vec::new();
+    for resource in &package.resources {
+        match resource.kind {
+            TYPE_SLOT_TYPE_SET => {
+                if let Some(parsed) = parse_slot_type_set_resource(resource, package) {
+                    sets.push(parsed);
+                }
+            }
+            TYPE_SLOT_TYPE => {
+                if let Some(parsed) = parse_slot_type_resource(resource) {
+                    slot_types.push(parsed);
+                }
+            }
+            TYPE_SIMDATA => {
+                sim_data.push(json!({
+                    "instance": format!("{:016X}", resource.instance),
+                    "type": format!("{:08X}", resource.kind),
+                    "group": format!("{:08X}", resource.group),
+                    "byteLength": resource.data.len()
+                }));
+            }
+            _ => {}
+        }
+    }
+    (sets, slot_types, sim_data)
+}
+
 fn collect_slot_resources(package: &Package) -> Vec<Value> {
     let mut resources = Vec::new();
     for resource in package.resources.iter().filter(|r| r.kind == TYPE_RSLT) {
@@ -592,6 +753,7 @@ pub fn extract(package: &Package) -> Value {
     let catalog_entries = collect_catalog_flags(package);
     let object_definitions = collect_object_definitions(package);
     let slot_resources = collect_slot_resources(package);
+    let (slot_type_sets, slot_types, sim_data_resources) = collect_slot_tuning_resources(package);
     let slot_summary = summarize_slot_resources(&slot_resources);
     let first_catalog = catalog_entries.first();
     let placement_flags_high = first_catalog.and_then(|entry| entry["flagsHigh"].as_u64()).unwrap_or(0) as u32;
@@ -624,6 +786,9 @@ pub fn extract(package: &Package) -> Value {
         "footprintTemplates": templates,
         "footprintResources": footprint_resources,
         "slotResources": slot_resources,
+        "slotTypeSets": slot_type_sets,
+        "slotTypes": slot_types,
+        "simDataResources": sim_data_resources,
         "slots": slot_summary
     })
 }
