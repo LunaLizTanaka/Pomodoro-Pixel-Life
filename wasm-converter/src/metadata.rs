@@ -764,12 +764,26 @@ mod tests {
                 ),
                 "{name}: expected OBJD model references"
             );
+            let mut catalog_slot_sets: Vec<&str> = catalogs.iter()
+                .filter_map(|entry| entry["slotTypeSet"].as_str())
+                .filter(|value| *value != "0000000000000000")
+                .collect();
+            catalog_slot_sets.sort_unstable();
+            catalog_slot_sets.dedup();
+            let mut container_slot_sets: Vec<&str> = manifest["slotResources"].as_array().into_iter()
+                .flatten()
+                .flat_map(|resource| resource["data"]["containers"].as_array().into_iter().flatten())
+                .filter_map(|slot| slot["slotTypeSet"].as_str())
+                .filter(|value| *value != "0000000000000000")
+                .collect();
+            container_slot_sets.sort_unstable();
+            container_slot_sets.dedup();
             eprintln!(
-                "CC PLACEMENT {} anchor={} flagsLow=0x{:08X} slotDecoSize={} linkedOBJDs={}",
+                "CC PLACEMENT {} anchor={} flagsLow=0x{:08X} slotDecoSize={} linkedOBJDs={} COBJ_SLOT_SETS={:?} RSLT_SLOT_SETS={:?}",
                 name, manifest["anchor"].as_str().unwrap_or("unknown"),
                 manifest["placementFlagsLow"].as_u64().unwrap_or(0),
                 manifest["slotDecoSize"].as_u64().unwrap_or(0),
-                definitions.len()
+                definitions.len(), catalog_slot_sets, container_slot_sets
             );
         }
     }
