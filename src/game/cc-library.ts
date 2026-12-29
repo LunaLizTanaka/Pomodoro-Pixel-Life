@@ -364,8 +364,54 @@ function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): vo
       detail: { assetId: record.id, name: record.name }
     }));
   });
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'cc-delete-button';
+  remove.textContent = 'Excluir da biblioteca';
+  remove.addEventListener('click', () => {
+    const confirmed = window.confirm(
+      'Excluir permanentemente "' + record.name + '" da Biblioteca de CC?\\n\\n' +
+      'O arquivo GLB salvo neste navegador será apagado. Se o móvel estiver em um cômodo, ' +
+      'todas as cópias colocadas também serão removidas. Esta ação não pode ser desfeita.'
+    );
+    if (!confirmed) return;
+    remove.disabled = true;
+    remove.textContent = 'Excluindo…';
+    void import('./database').then(async ({ database }) => {
+      let placementIds: string[] = [];
+      await database.transaction('rw', database.ccAssets, database.world, async () => {
+        const world = await database.world.get('main');
+        placementIds = (world?.placedFurniture ?? [])
+          .filter(item => item.assetId === record.id).map(item => item.id);
+        if (world && placementIds.length) {
+          await database.world.put({
+            ...world,
+            placedFurniture: (world.placedFurniture ?? []).filter(item => item.assetId !== record.id),
+            updatedAt: Date.now()
+          });
+        }
+        await database.ccAssets.delete(record.id);
+      });
+      window.dispatchEvent(new CustomEvent('ppl:delete-cc-asset', {
+        detail: { assetId: record.id, placementIds }
+      }));
+      card.remove();
+      if (!target.querySelector('.cc-saved-asset')) {
+        const note = document.createElement('small');
+        note.className = 'helper-text';
+        note.textContent = 'Nenhum modelo convertido salvo na biblioteca.';
+        target.append(note);
+      }
+    }).catch(error => {
+      detail.textContent = 'Não foi possível excluir: ' +
+        (error instanceof Error ? error.message : String(error));
+      remove.disabled = false;
+      remove.textContent = 'Excluir da biblioteca';
+    });
+  });
   card.append(title, detail, preview, place);
   appendDownloadButton(card, record);
+  card.append(remove);
   target.append(card);
 }
 
