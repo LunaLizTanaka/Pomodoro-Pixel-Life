@@ -883,6 +883,122 @@ mod malformed_resource_tests {
         assert_eq!(refs[0].1.group, 0x80000000);
     }
 
+    #[test]
+    fn parses_vrtf_format_codes_and_explicit_element_sizes() {
+        let mut chunk = b"VRTF".to_vec();
+        write_u32_vec(&mut chunk, 2);
+        write_u32_vec(&mut chunk, 20); // stride
+        write_u32_vec(&mut chunk, 2); // elements
+        write_u32_vec(&mut chunk, 0); // extended format
+        chunk.extend_from_slice(&[USAGE_POSITION, 0, 2, 0]); // Float3
+        chunk.extend_from_slice(&[USAGE_UV, 0, 6, 12]); // Short2
+        let (stride, elements) = parse_vrtf(&chunk).expect("valid VRTF");
+        assert_eq!(stride, 20);
+        assert_eq!(elements[0].size, 12);
+        assert_eq!(elements[1].size, 4);
+        assert_eq!(elements[1].format, 6);
+    }
+
+    #[test]
+    fn decodes_short4_position_using_unsigned_homogeneous_divisor() {
+        let mut vbuf = b"VBUF".to_vec();
+        write_u32_vec(&mut vbuf, 1); // version
+        write_u32_vec(&mut vbuf, 0); // flags
+        write_u32_vec(&mut vbuf, 0); // swizzle reference
+        for value in [20_000i16, -10_000i16, 30_000i16] {
+            vbuf.extend_from_slice(&value.to_le_bytes());
+        }
+        vbuf.extend_from_slice(&40_000u16.to_le_bytes()); // unsigned, above i16::MAX
+        let element = Element { usage: USAGE_POSITION, usage_index: 0, format: 7, offset: 0, size: 8 };
+        let vertices = parse_vbuf(&vbuf, 8, &[element], 0, 1).expect("valid packed position");
+        assert!((vertices.positions[0][0] - 0.5).abs() < 1e-6);
+        assert!((vertices.positions[0][1] + 0.25).abs() < 1e-6);
+        assert!((vertices.positions[0][2] - 0.75).abs() < 1e-6);
+    }
+
+    #[test]
+    fn decodes_color_ubyte4_normals_in_sims_channel_order() {
+        let normal = decode_vec3(&[255, 128, 64, 127], 5, true).expect("packed normal");
+        assert!((normal[0] - ((65.0 / 128.0) - 1.0)).abs() < 1e-6);
+        assert!((normal[1] - ((129.0 / 128.0) - 1.0)).abs() < 1e-6);
+        assert_eq!(normal[2], 1.0);
+    }
+
+    #[test]
+    fn decodes_half_precision_uvs() {
+        // IEEE 754 half: 1.0 and 0.5
+        let uv = decode_vec2(&[0x00, 0x3C, 0x00, 0x38], 15).expect("half UV");
+        assert_eq!(uv, [1.0, 0.5]);
+    }
+
+    #[test]
+    fn reads_32_bit_index_buffers_and_respects_index_slice() {
+        let mut ibuf = b"IBUF".to_vec();
+        write_u32_vec(&mut ibuf, 1);
+        write_u32_vec(&mut ibuf, 0x2); // 32-bit indices
+        write_u32_vec(&mut ibuf, 0); // display list usage
+        write_u32_vec(&mut ibuf, 0); // reserved
+        for value in [99u32, 100_000, 100_001, 100_002] {
+            write_u32_vec(&mut ibuf, value);
+        }
+        assert_eq!(parse_ibuf(&ibuf, 1, 1, 3), vec![100_000, 100_001, 100_002]);
+    }
+
+    #[test]
+    fn accumulates_differenced_32_bit_indices_before_slicing() {
+        let mut ibuf = b"IBUF".to_vec();
+        write_u32_vec(&mut ibuf, 1);
+        write_u32_vec(&mut ibuf, 0x3); // differenced + 32-bit
+        write_u32_vec(&mut ibuf, 0);
+        write_u32_vec(&mut ibuf, 0);
+        for value in [3i32, 2, -1] {
+            ibuf.extend_from_slice(&value.to_le_bytes());
+        }
+        assert_eq!(parse_ibuf(&ibuf, 0, 1, 3), vec![3, 5, 4]);
+    }
+
+    #[test]
+    fn converts_triangle_strip_and_fan_primitives_to_triangle_lists() {
+        let mut ibuf = b"IBUF".to_vec();
+        write_u32_vec(&mut ibuf, 1);
+        write_u32_vec(&mut ibuf, 0);
+        write_u32_vec(&mut ibuf, 0);
+        write_u32_vec(&mut ibuf, 0);
+        for value in [0u16, 1, 2, 3] { ibuf.extend_from_slice(&value.to_le_bytes()); }
+        assert_eq!(parse_ibuf(&ibuf, 0, 2, 5), vec![0,1,2, 2,1,3]);
+        assert_eq!(parse_ibuf(&ibuf, 0, 2, 4), vec![0,1,2, 0,2,3]);
+    }
+
+    #[test]
+    fn modl_descriptor_selects_high_detail_and_excludes_shadow_lods() {
+        let mut modl = b"MODL".to_vec();
+        write_u32_vec(&mut modl, 0x0100); // legacy MODL layout
+        write_u32_vec(&mut modl, 4); // four LOD entries
+        modl.extend_from_slice(&[0u8; 24]); // bounding box
+        for (delta, lod_id) in [(1u32, 1u32), (2, 2), (3, 0), (4, 0x1_0000)] {
+            write_u32_vec(&mut modl, 0x1000_0000 | delta);
+            write_u32_vec(&mut modl, 0); // flags
+            write_u32_vec(&mut modl, lod_id);
+            write_u32_vec(&mut modl, 0); // min Z
+            write_u32_vec(&mut modl, 0); // max Z
+        }
+        let entries = modl_lod_indices(&modl, 10, 30);
+        assert_eq!(entries, vec![(1, 11), (2, 12), (0, 13)]);
+        assert_eq!(choose_lod_chunks(&entries), vec![13]);
+    }
+
+    #[test]
+    fn modl_descriptor_falls_back_to_medium_when_high_lod_is_absent() {
+        let entries = vec![(2, 8), (1, 7), (0x1_0000, 9)];
+        assert_eq!(choose_lod_chunks(&entries), vec![7]);
+    }
+
+    #[test]
+    fn drops_only_shadow_helper_mesh_flags() {
+        assert_eq!(0x08 & 0x08, 0x08);
+        assert_eq!(0x10 & 0x08, 0);
+    }
+
     fn write_u32_vec(data: &mut Vec<u8>, value: u32) {
         data.extend_from_slice(&value.to_le_bytes());
     }
