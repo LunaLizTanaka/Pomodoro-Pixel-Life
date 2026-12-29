@@ -10,9 +10,10 @@ export interface CharacterRecord {
 }
 export interface ActivityProgress { id: string; remainingMinutes: number; totalMinutes: number; }
 export type FurnitureInteractionId = 'bed' | 'desk' | 'kitchen' | 'sofa' | 'phone' | 'bathroom' | 'plant';
+export type FurnitureAnchor = 'floor' | 'wall' | 'ceiling' | 'surface';
 export interface FurniturePlacement {
   id: string; assetId: string; name: string; x: number; z: number; rotation: number;
-  scale?: number; interaction?: FurnitureInteractionId;
+  scale?: number; interaction?: FurnitureInteractionId; anchor?: FurnitureAnchor; y?: number;
 }
 export interface WorldState {
   placedFurniture?: FurniturePlacement[];
