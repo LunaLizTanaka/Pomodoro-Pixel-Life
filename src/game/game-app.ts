@@ -4,7 +4,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {database} from './database';
 import {ACTIVITIES,NEED_META,SKILL_META,advanceActivity,applyActivityEffects,createDefaultCharacter,createDefaultWorld,formatGameTime,startActivity,tickCharacter,tickWorld} from './simulation';
 import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,type FurnitureRuntime,type InteractableObject} from './world';
-import {loadVrmAvatar,type LoadedAvatar} from './vrm-loader';
+import type {LoadedAvatar} from './vrm-loader';
 import type {CharacterRecord,FurnitureInteractionId,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
 import {findNearestWalkablePoint,isPositionBlocked,moveWithFurnitureCollisions,ROOM_COLLIDERS,type Collider2D} from './collision';
 import {clampFurniturePosition,clampFurnitureScale,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
@@ -696,6 +696,7 @@ export class GameApp{
   this.avatar?.dispose();this.avatar=null;this.actor.clear();
   if(!blob){this.actor.add(createPlaceholderCharacter());return;}
   try{
+   const {loadVrmAvatar}=await import('./vrm-loader');
    const loaded=await loadVrmAvatar(new File([blob],filename||'avatar.vrm',{type:'model/vrm'}));
    this.avatar=loaded;this.actor.add(loaded.root);this.say('Avatar VRM carregado no ambiente 3D.');
   }catch(error){this.actor.add(createPlaceholderCharacter());this.say('Falha ao carregar VRM: '+this.errorText(error),true);}
