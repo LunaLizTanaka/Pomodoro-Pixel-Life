@@ -74,7 +74,7 @@ describe('Sims 4 CC metadata', () => {
     expect(getPlacementFootprint(manifest)?.nameHash).toBe(10);
   });
 
-  it('falls back to the checked footprint if an OBJD reference is external', () => {
+  it('does not substitute an unrelated footprint when an OBJD reference is external', () => {
     const manifest = normalizeCcAssetManifest({
       footprint: [polygon(12)],
       objectDefinitions: [{
@@ -85,6 +85,18 @@ describe('Sims 4 CC metadata', () => {
         }
       }]
     });
-    expect(getPlacementFootprint(manifest)?.nameHash).toBe(12);
+    expect(getPlacementFootprint(manifest)).toBeUndefined();
+  });
+
+  it('uses the checked footprint when OBJD has no footprint link', () => {
+    const manifest = normalizeCcAssetManifest({
+      footprint: [polygon(13)],
+      objectDefinitions: [{
+        instance: '00000000000000AA',
+        group: '00000000',
+        definition: { tuning: 'object_without_footprint' }
+      }]
+    });
+    expect(getPlacementFootprint(manifest)?.nameHash).toBe(13);
   });
 });
