@@ -490,11 +490,26 @@ mod tests {
                 manifest["catalogRecordsParsed"].as_u64().unwrap_or(0) > 0,
                 "{name}: expected at least one parsed COBJ catalog record"
             );
+            let catalogs = manifest["catalogEntries"].as_array().expect("catalog entries");
+            let definitions = manifest["objectDefinitions"].as_array().expect("object definitions");
+            assert!(!definitions.is_empty(), "{name}: expected parsed OBJD resources");
+            let linked_definition = catalogs.iter().any(|catalog| {
+                let instance = catalog["instance"].as_str();
+                definitions.iter().any(|definition| definition["instance"].as_str() == instance)
+            });
+            assert!(linked_definition, "{name}: COBJ swatches should link to an OBJD by instance id");
+            assert!(
+                definitions.iter().any(|definition|
+                    definition["definition"]["models"].as_array().is_some_and(|items| !items.is_empty())
+                ),
+                "{name}: expected OBJD model references"
+            );
             eprintln!(
-                "CC PLACEMENT {} anchor={} flagsLow=0x{:08X} slotDecoSize={}",
+                "CC PLACEMENT {} anchor={} flagsLow=0x{:08X} slotDecoSize={} linkedOBJDs={}",
                 name, manifest["anchor"].as_str().unwrap_or("unknown"),
                 manifest["placementFlagsLow"].as_u64().unwrap_or(0),
-                manifest["slotDecoSize"].as_u64().unwrap_or(0)
+                manifest["slotDecoSize"].as_u64().unwrap_or(0),
+                definitions.len()
             );
         }
     }
