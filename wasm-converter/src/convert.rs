@@ -13,6 +13,20 @@ fn best_model_groups(package: &Package) -> Vec<(ResourceKey, Vec<Mesh>)> {
     let mut models: HashMap<ResourceKey, Vec<Mesh>> = HashMap::new();
     let object_models = crate::metadata::model_resource_keys(package);
 
+    // OBJD.Model points at a MODL descriptor. That descriptor may keep its
+    // MLOD data as private RCOL chunks or as delayed external DBPF resources.
+    // Resolve those external LOD TGIs before selecting package resources.
+    let mut selected_model_resources = object_models.clone();
+    for model_key in object_models.iter().filter(|key| key.type_id == dbpf::TYPE_MODL) {
+        if let Some(descriptor) = package.resources.iter().find(|resource|
+            resource.kind == model_key.type_id &&
+            resource.group == model_key.group &&
+            resource.instance == model_key.instance
+        ) {
+            selected_model_resources.extend(rcol::external_lod_resource_keys(&descriptor.data));
+        }
+    }
+
     for resource in &package.resources {
         if resource.kind != dbpf::TYPE_MODL && resource.kind != dbpf::TYPE_MLOD {
             continue;
@@ -22,9 +36,10 @@ fn best_model_groups(package: &Package) -> Vec<(ResourceKey, Vec<Mesh>)> {
             type_id: resource.kind,
             group: resource.group,
         };
-        // OBJD.Model is a full TGI key. Matching only its instance can select a
-        // different group or resource type from another object in the same CC.
-        if !object_models.is_empty() && !object_models.contains(&key) {
+        // Keep the full TGI chain from OBJD -> MODL -> delayed MLOD resource.
+        // This prevents accidental inclusion of another group with the same
+        // instance and still supports MODL resources with embedded private LODs.
+        if !selected_model_resources.is_empty() && !selected_model_resources.contains(&key) {
             continue;
         }
         let meshes = rcol::extract(&resource.data);
