@@ -22,8 +22,9 @@ Na raiz do projeto, execute `npm install` e depois `npm run dev`.
 - Importação de avatar VRM por @pixiv/three-vrm.
 - Associação e preservação local do arquivo .vroid original; o .vroid não é interpretado pelo runtime.
 - IndexedDB gerenciado por Dexie para personagens, arquivos e estado do mundo.
-- Necessidades, habilidades, relógio, passagem de dias, pausa e velocidades 1×/2×/4×.
-- Atividades com duração simulada, progresso, cancelamento e efeitos aplicados ao concluir.
+- Necessidades (fome, energia, higiene, diversão, socialização e conforto), habilidades, relógio, passagem de dias, pausa e velocidades 1×/2×/4×.
+- Atividades temporizadas: descansar, estudar programação, desenhar, preparar lanche, relaxar, conversar, tomar banho, cuidar de plantas e ouvir música.
+- Experiência de habilidade concedida ao concluir a atividade correspondente; jardinagem e música já possuem interações no cenário.
 
 ## Importar personagem do VRoid
 
