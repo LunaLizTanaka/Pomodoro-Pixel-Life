@@ -15,6 +15,8 @@ Os onze arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `I
 ### Catálogo e definição
 
 - `COBJ` (`0x319E4F1D`) descreve a entrada de catálogo e guarda propriedades de Build/Buy como flags de colocação, conjunto de tipos de slot, tamanho de decoração de slot, cores de swatch e uma chave fallback de objeto.
+- O `SlotTypeSet` do COBJ aponta para um recurso XML `0x3F163505` (`slot_type_set`). Esse XML lista os nomes de `slot_type` que o objeto aceita e pode ter um recurso SimData companheiro `0x545AC67A`. Cada tipo de slot XML usa o tipo `0x69A5DAA4`.
+- Um encaixe especial exige interseção entre os nomes de tipos aceitos pelo objeto e os tipos fornecidos pelo conjunto do slot do recipiente. Igualdade de tamanho não substitui essa regra.
 - Para a classificação inicial, `PlacementFlagsLow & 0x08` indica anexação ao teto e `PlacementFlagsLow & 0x06` indica altura fixa/variável para anexação à parede. `0x100` é a regra de visibilidade com paredes baixadas, não a categoria de parede.
 - `SlotDecoSize` indica a classe de tamanho que o item pode ocupar em slots de superfície (0 = grande sem encaixe comum; 1 = pequeno; 2 = médio; 3 = grande decoração). Não deve ser usado como âncora padrão do próprio objeto.
 - `OBJD` (`0xC0DB5AE7`) é uma tabela de propriedades com offsets relativos aos valores. Ela liga a entrada do objeto aos recursos de modelo, rig, slots, footprint, componentes, tuning e variante de material.
@@ -39,7 +41,8 @@ Os onze arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `I
 - `FTPT` pode conter polígonos de footprint/roteamento ou apontar para outro recurso de footprint por TGI. Esse recurso referenciado pode estar no próprio pacote ou em conteúdo/base game externo.
 - `RSLT` contém arrays de rotas, recipientes (slots de superfície), efeitos, alvos de cinemática inversa e cones. Cada slot guarda hashes de nome/osso, transform 3D, e, quando é um recipiente, tamanho, SlotTypeSet, trava de direção e hash legado.
 - Os offsets de slot podem acrescentar posição/rotação para instâncias; estes arrays também são preservados.
-- A definição `OBJD` referencia o recurso de slot que pertence ao objeto.
+- A definição `OBJD` referencia o recurso RSLT que pertence ao objeto; cada slot do tipo container pode, por sua vez, referenciar um conjunto `SlotTypeSet` do catálogo.
+- `client_only_parenting` e `force_full_footprint_checks` do XML SlotTypeSet são extraídos e preservados. A trava de direção do RSLT também é preservada.
 - Quando um footprint é um template externo não presente no pacote, o cliente não deve usar o footprint de outro objeto como substituto. Usa uma aproximação por bounding box até que a dependência seja resolvida.
 - A colisão atualmente usa o AABB do polígono de footprint quando ele está disponível, não a simulação completa de polígonos/roteamento do jogo original.
 
@@ -48,7 +51,7 @@ Os onze arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `I
 1. **Leitura do catálogo recente:** os arquivos testados usam COBJ versão 26, CatalogCommon versão 11 e AuralProperties versão 5. O parser agora entende o layout específico de v3, v4 e v5; v3 tem instance de ambience + override (9 bytes), v4 tem 1 byte e v5 tem 2 bytes. A leitura anterior avançava o cursor pelo comprimento errado e deslocava os flags de colocação.
 2. **Dados de posicionamento:** a leitura COBJ agora preserva registros por swatch, incluindo flags, SlotTypeSet e SlotDecoSize; não combina flags de vários registros com OR.
 3. **OBJD:** foi adicionado parser da tabela de propriedades, para preservar model/rig/slot/footprint/tuning/components/materialVariant/price/environment score e ligar as entradas de catálogo pela instance ID.
-4. **Slots RSLT:** o parser lê rotas, recipientes, efeitos, alvos IK, cones, transforms, slot size, SlotTypeSet, direction lock, hashes e offsets; totais são calculados a partir dos recursos efetivamente analisados.
+4. **Slots RSLT e tuning de slots:** o parser lê rotas, recipientes, efeitos, alvos IK, cones, transforms, slot size, SlotTypeSet, direction lock, hashes e offsets. Também extrai os nomes e campos XML de `SlotTypeSet` e `SlotType`, identifica SimData companheiro por instance e preserva sua chave/tamanho.
 5. **Grafo de modelo/LOD:** as referências de RCOL agora distinguem chunks públicos, privados e recursos delayed usando os índices definidos pelo formato. As chaves delayed de ContextData são lidas em ITG padrão (sem word-swap). Quando o MODL aponta para um MLOD externo, o conversor resolve o TGI completo dentro do mesmo DBPF e agrega apenas o LOD visual escolhido; não confunde LODs de sombra nem objetos de outro grupo.
 6. **Geometria:** os campos Format de VRTF são interpretados explicitamente; IBUF suporta índices de 16/32 bits, diferencial e triangulação de listas, strips, fans e quads. Malhas com índices fora de faixa são rejeitadas em vez de terem índices removidos e topologia alterada.
 7. **Footprint:** os recursos FTPT são preservados individualmente por chave, com suas referências a templates. A integração tenta resolver os encadeamentos referenciados pelo OBJD e evita substituir uma dependência externa por footprint sem relação.
@@ -68,7 +71,7 @@ A suíte Rust inclui:
 - validação estrutural e geométrica dos GLBs (magic, versão 2, tamanho, JSON, meshes, nodes, scenes, primitivas, contagem de vértices/índices triangulados e bounds POSITION finitos não degenerados);
 - testes unitários para offsets truncados, referências RCOL públicas/privadas/delayed, ordem ITG de ContextData, TGI específico de OBJD/material, metadados e geometrias inválidas.
 
-A suíte TypeScript inclui testes de manifesto, associação COBJ/OBJD, resolução de footprint e fallback seguro. O resultado definitivo do CI deve ser consultado na execução que corresponde ao HEAD da branch.
+A suíte TypeScript inclui testes de manifesto, associação COBJ/OBJD, resolução de footprint, compatibilidade por tipo compartilhado, incompatibilidade, conjunto não resolvido e fallback genérico por tamanho apenas para decoração comum. O resultado definitivo do CI deve ser consultado na execução que corresponde ao HEAD da branch.
 
 ## O que já funciona no Pomodoro Pixel Life
 
@@ -78,7 +81,9 @@ A suíte TypeScript inclui testes de manifesto, associação COBJ/OBJD, resoluç
 - Preview e colocação no cômodo.
 - Categoria de ancoragem inicial inferida das flags documentadas do catálogo (parede/teto); `SlotDecoSize` é preservado em separado.
 - Controles de âncora e altura no modo Construção.
-- Dados RSLT preservados junto ao manifesto local, incluindo transform e classes de compatibilidade de slots.
+- Dados RSLT, XML SlotTypeSet/SlotType e chaves/tamanhos dos SimData companheiros são preservados junto ao manifesto local.
+- Encaixe especial aceita somente quando os conjuntos de SlotType do item e do slot têm pelo menos um nome em comum. Conjuntos XML incluídos no próprio pacote são lidos; há também uma pequena tabela local de conjuntos-base conhecidos.
+- Para a família genérica de slots de decoração (`_gameplaySlot_Deco_Small/Medium/Large`), itens sem SlotTypeSet próprio podem usar o SlotDecoSize como fallback, respeitando SlotSize.
 - Footprint de piso é usado como origem para uma caixa de colisão aproximada quando a referência está disponível.
 - GLBs separados por instância de modelo; o conversor não junta modelos não relacionados na mesma cena.
 
@@ -87,22 +92,24 @@ A suíte TypeScript inclui testes de manifesto, associação COBJ/OBJD, resoluç
 Isto ainda não é uma implementação do motor de objetos do The Sims 4. A conversão preserva e usa uma parte crescente da semântica de Build/Buy, mas o jogo não executa todo o sistema original.
 
 - **Swatches/recolors:** cores e identificadores de catálogo são preservados, mas a UI ainda não oferece uma troca confiável de material por swatch. Para isso, é necessário resolver corretamente MaterialVariant, MTST/estados e os vínculos de cada material à swatch.
-- **Slots:** já existe um primeiro encaixe automático por tamanho: o jogo localiza o RSLT ligado ao OBJD, procura um slot livre cujo tamanho comporte o SlotDecoSize do item, aplica sua posição/rotação e salva a hierarquia pai-filho. O objeto acompanha o recipiente e pode ser desencaixado; a remoção do pai elimina seus descendentes. Ainda não se valida SlotTypeSet via XML/DATA, hashes legados ou regras especiais de cada categoria (TVs, pias, displays, objetos vendáveis etc.). A seleção é a primeira vaga livre compatível por tamanho, não uma simulação integral do algoritmo de placement do The Sims 4.
+- **Slots:** a primeira camada de compatibilidade por tipo foi implementada. O jogo compara os nomes de `slot_type` do SlotTypeSet do objeto com os nomes do conjunto referenciado pelo slot RSLT; incompatibilidades e referências desconhecidas são rejeitadas, sem presumir encaixe só pelo tamanho. Os XML encontrados dentro do pacote são extraídos, conjuntos-base conhecidos têm uma tabela explícita limitada e a decoração genérica pode usar SlotDecoSize/SlotSize. O encaixe pai-filho, desencaixe, rotação bloqueada e remoção em cascata continuam ativos.
+- **SimData:** o parser identifica recursos `0x545AC67A`, preserva sua chave e tamanho e associa companheiros XML por instance, mas ainda não decodifica o formato binário SimData nem valida todos os campos XML contra o schema correspondente. Portanto, flags avançadas e regras dependentes de SimData ainda são incompletas.
+- **SlotTypeSet externo:** quando um conjunto customizado ou do jogo-base não está no pacote nem na tabela local, o jogo falha de forma segura e não tenta encaixar o item por aproximação. Ainda falta resolver dependências de múltiplos pacotes/instalação-base; a tabela de conjuntos-base atual é deliberadamente pequena.
 - **Footprint:** templates externos ao pacote não são baixados nem resolvidos automaticamente; usa-se bounding box segura em vez de footprint poligonal exato. Mesmo footprints locais ainda são aproximados para colisão pelo AABB.
 - **Interações/tuning:** o nome e identificador de tuning são metadados, não um script de interação. Sentar, dormir, abrir portas/gavetas, usar eletrodomésticos e animações requerem lógica equivalente própria no Pomodoro Pixel Life.
 - **LOD:** a conversão atual escolhe o grupo de modelo com maior número de vértices por instância para a representação GLB inicial; não há streaming automático de LOD por distância.
 - **Texturas:** formatos não reconhecidos, mapas auxiliares e estados de shader ainda podem exigir trabalho específico. Não se deve assumir suporte universal a DST5 ou a todos os formatos/estados apenas por um pacote ter sido convertido.
-- **Posicionamento:** itens de parede/teto usam âncoras iniciais derivadas das flags; superfícies usam os slots RSLT quando disponíveis. Ainda faltam snapping de parede com segmentos/alturas, grade configurável, verificação poligonal exata do footprint e regras de interseção do jogo original.
+- **Posicionamento:** itens de parede/teto usam âncoras iniciais derivadas das flags; superfícies usam os slots RSLT e SlotTypeSet quando resolvidos. `force_full_footprint_checks` é preservado, mas a verificação poligonal exata e a prevenção de interseções ainda não estão completas. Também faltam snapping de parede por segmentos/alturas e grade configurável.
 - **Semântica e dependências:** COBJ/OBJD/FTPT externos ou compartilhados podem apontar para recursos do jogo base ou outros pacotes. O browser não possui a instalação completa do The Sims 4 para resolver todo esse grafo automaticamente.
 
 ## Próximas etapas técnicas recomendadas
 
-1. Resolver dependências de footprint/slots por TGI em múltiplos pacotes selecionados e, quando não houver dados, exibir aviso claro e usar bounding box.
-2. Implementar geometria de colisão poligonal rotacionada e regras de superfície/parede, além da AABB atual.
-3. Mapear MaterialVariant, MTST, estados MATD, COBJ swatches e texturas para seleção efetiva de recolors na UI.
-4. Resolver LODs de distância e texturas auxiliares com orçamento de memória.
-5. Criar um catálogo de ações próprias do Pomodoro Pixel Life, mapeando tuning conhecido para comportamentos implementados (sem executar scripts do The Sims).
-6. Expandir a matriz de fixtures para pacotes com material default externo, swatches múltiplas, objetos de parede/teto e FTPT templates compartilhados.
+1. Decodificar SimData e validar os campos de SlotTypeSet/SlotType usando os schemas oficiais correspondentes.
+2. Resolver dependências de XML, SimData, FTPT e RSLT por TGI entre múltiplos pacotes selecionados e conteúdos-base autorizados.
+3. Implementar geometria de colisão poligonal rotacionada, `force_full_footprint_checks` e prevenção de interseções entre irmãos.
+4. Mapear MaterialVariant, MTST, estados MATD, COBJ swatches e texturas para seleção efetiva de recolors na UI.
+5. Resolver LODs de distância e texturas auxiliares com orçamento de memória.
+6. Criar um catálogo de ações próprias do Pomodoro Pixel Life, mapeando tuning conhecido para comportamentos implementados (sem executar scripts do The Sims).
 
 ## Referências de formato e implementação
 
