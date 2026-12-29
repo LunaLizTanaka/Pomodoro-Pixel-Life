@@ -96,22 +96,56 @@ export interface FurnitureRuntime{
  * CC0 functional test assets. The current set is realistic (not final Maxis Match art direction);
  * the Aline pastel/soft CC0 pack is documented as the preferred visual reference in the asset library.
  */
-const FURNITURE_ASSETS = [
- {id:'bed',url:'https://cdn.3dassets.dev/assets/38770/v1/model.glb',position:[-1.85,0,-1.58] as [number,number,number],rotation:0},
- {id:'desk',url:'https://cdn.3dassets.dev/assets/38795/v1/model.glb',position:[1.78,0,-2.25] as [number,number,number],rotation:0},
- {id:'sofa',url:'https://cdn.3dassets.dev/assets/38778/v1/model.glb',position:[0,0,2.38] as [number,number,number],rotation:0},
- {id:'phone',url:'https://cdn.3dassets.dev/assets/38790/v1/model.glb',position:[0,0,1.25] as [number,number,number],rotation:0}
-] as const;
+interface FurnitureAssetDefinition{
+ id:string;
+ url:string;
+ position:[number,number,number];
+ rotation:number;
+ interaction?:string;
+}
+const DEFAULT_FURNITURE_ASSETS:FurnitureAssetDefinition[]=[
+ {id:'bed',url:'https://cdn.3dassets.dev/assets/38770/v1/model.glb',position:[-1.85,0,-1.58],rotation:0,interaction:'bed'},
+ {id:'desk',url:'https://cdn.3dassets.dev/assets/38795/v1/model.glb',position:[1.78,0,-2.25],rotation:0,interaction:'desk'},
+ {id:'sofa',url:'https://cdn.3dassets.dev/assets/38778/v1/model.glb',position:[0,0,2.38],rotation:0,interaction:'sofa'},
+ {id:'phone',url:'https://cdn.3dassets.dev/assets/38790/v1/model.glb',position:[0,0,1.25],rotation:0,interaction:'phone'}
+];
 
-/** Loads GLB furniture with its embedded animation clips and leaves the procedural fallback on errors. */
+interface CustomFurnitureCatalog{
+ assets?:Array<{id?:string;file?:string;position?:[number,number,number];rotation?:number;interaction?:string}>;
+}
+async function loadCustomFurnitureOverrides():Promise<FurnitureAssetDefinition[]>{
+ try{
+  const response=await fetch(import.meta.env.BASE_URL+'assets/furniture/maxis-match/catalog.json');
+  if(!response.ok)return [];
+  const catalog=await response.json() as CustomFurnitureCatalog;
+  if(!Array.isArray(catalog.assets))return [];
+  return catalog.assets.flatMap(asset=>{
+   if(!asset.id||!asset.file||asset.file.includes('..')||asset.file.startsWith('/')||asset.file.includes('://'))return [];
+   const position=Array.isArray(asset.position)&&asset.position.length===3?asset.position:[0,0,0];
+   return [{
+    id:asset.id,
+    url:import.meta.env.BASE_URL+'assets/furniture/maxis-match/'+asset.file,
+    position:position as [number,number,number],
+    rotation:Number.isFinite(asset.rotation)?Number(asset.rotation):0,
+    interaction:asset.interaction
+   }];
+  });
+ }catch{return [];}
+}
+
+/** Loads GLB/GLTF furniture, including embedded clips, and preserves procedural fallbacks. */
 export async function loadFurnitureAssets(scene:THREE.Scene):Promise<FurnitureRuntime[]>{
  const loader=new GLTFLoader();
+ const overrides=await loadCustomFurnitureOverrides();
+ const overrideMap=new Map(overrides.map(asset=>[asset.id,asset]));
+ const assets=DEFAULT_FURNITURE_ASSETS.map(asset=>overrideMap.get(asset.id)??asset);
+ for(const asset of overrides)if(!DEFAULT_FURNITURE_ASSETS.some(base=>base.id===asset.id))assets.push(asset);
  const loaded:FurnitureRuntime[]=[];
- await Promise.all(FURNITURE_ASSETS.map(async asset=>{
+ await Promise.all(assets.map(async asset=>{
   try{
    const gltf=await loader.loadAsync(asset.url);
    const model=gltf.scene;
-   model.name='Móvel CC0 provisório: '+asset.id;
+   model.name='Móvel: '+asset.id;
    model.traverse(object=>{
     if(object instanceof THREE.Mesh){object.castShadow=true;object.receiveShadow=true;}
    });
@@ -119,7 +153,7 @@ export async function loadFurnitureAssets(scene:THREE.Scene):Promise<FurnitureRu
    wrapper.name=asset.id;
    wrapper.position.set(...asset.position);
    wrapper.rotation.y=asset.rotation;
-   wrapper.userData.interaction=asset.id;
+   if(asset.interaction)wrapper.userData.interaction=asset.interaction;
    wrapper.userData.furnitureId=asset.id;
    wrapper.add(model);
    const fallback=scene.children.find(child=>child.userData.fallbackFurniture===asset.id);
