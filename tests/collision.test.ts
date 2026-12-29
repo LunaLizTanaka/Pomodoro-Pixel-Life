@@ -13,10 +13,11 @@ describe('furniture collision and movement',()=>{
   expect(moved.z).toBeGreaterThan(-.23);
   expect(isPositionBlocked(moved)).toBe(false);
  });
- it('slides along a furniture edge rather than tunnelling through it',()=>{
-  const moved=moveWithFurnitureCollisions({x:-3,z:.05},{x:2.1,z:-1.7});
+ it('stops at the plant collider instead of moving through it',()=>{
+  const moved=moveWithFurnitureCollisions({x:-2.2,z:.12},{x:-1,z:0});
   expect(isPositionBlocked(moved)).toBe(false);
-  expect(moved.x).toBeGreaterThan(-1);
+  expect(moved.x).toBeGreaterThan(-2.36);
+  expect(moved.x).toBeLessThan(-2.25);
  });
  it('finds a nearby free floor position when a tap lands on an object',()=>{
   const point=findNearestWalkablePoint({x:-1.85,z:-1.58});
