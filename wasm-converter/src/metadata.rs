@@ -53,7 +53,7 @@ fn context_objects(data: &[u8]) -> Vec<&[u8]> {
 fn parse_catalog_flags(data: &[u8]) -> Option<(u32, u32)> {
     let mut at = 0usize;
     let object_version = u32_at(data, at)?; at += 4;
-    if object_version > 25 { return None; }
+    if object_version > 26 { return None; }
     let product_version = u32_at(data, at)?; at += 4;
     if product_version > 11 { return None; }
 
@@ -304,15 +304,6 @@ mod tests {
         for name in names {
             let bytes = std::fs::read(root.join(name)).expect("sample CC package should exist");
             let package = crate::dbpf::read(&bytes).expect("sample should be a TS4 DBPF package");
-            for resource in package.resources.iter().filter(|r| r.kind == TYPE_COBJ) {
-                let prefix: Vec<String> = resource.data.iter().take(64).map(|b| format!("{:02X}", b)).collect();
-                eprintln!(
-                    "COBJ {} key={:08X}:{:08X}:{:016X} len={} v0={:?} v1={:?} contextObjects={} prefix={}",
-                    name, resource.kind, resource.group, resource.instance, resource.data.len(),
-                    u32_at(&resource.data, 0), u32_at(&resource.data, 4),
-                    context_objects(&resource.data).len(), prefix.join(" ")
-                );
-            }
             let manifest = extract(&package);
             assert!(
                 manifest["footprint"].as_array().is_some_and(|items| !items.is_empty()),
