@@ -53,7 +53,7 @@ export class GameApp{
   this.scene.traverse(object=>{if(object.userData.interaction)this.targets.push(object);});
   this.actor.add(createPlaceholderCharacter());this.actor.position.set(0,0,.7);this.scene.add(this.actor);
   this.bindEvents();this.resize();this.drawNeeds();this.drawSkills();this.drawTime();this.drawActions();
-  this.animate();this.timer=window.setInterval(()=>void this.tick(),1000);
+  this.animate();
  }
 
  async initialize():Promise<void>{
@@ -74,6 +74,7 @@ export class GameApp{
    this.say('Armazenamento local indisponível: '+this.errorText(error),true);
    this.el('save-status-text').textContent='Armazenamento local indisponível';
   }
+  this.timer=window.setInterval(()=>void this.tick(),1000);
  }
 
  private el<T extends HTMLElement>(id:string):T{
@@ -91,7 +92,7 @@ export class GameApp{
    const id=(event.currentTarget as HTMLSelectElement).value;if(id)void this.selectCharacter(id);
   });
   this.el('pause-button').addEventListener('click',()=>{
-   this.world={...this.world,paused:!this.world.paused};this.syncTimeControls();void this.saveWorld();
+   this.world={...this.world,paused:!this.world.paused};this.syncTimeControls();this.drawActions();void this.saveWorld();
   });
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(button=>{
    button.addEventListener('click',()=>{
@@ -149,6 +150,8 @@ export class GameApp{
   if(distance<.12){this.destination=null;return;}
   const direction=offset.normalize();
   this.actor.position.addScaledVector(direction,Math.min(distance,delta*2.2));
+  this.actor.position.x=THREE.MathUtils.clamp(this.actor.position.x,-5.4,5.4);
+  this.actor.position.z=THREE.MathUtils.clamp(this.actor.position.z,-4.4,4.4);
   this.actor.rotation.y=Math.atan2(direction.x,direction.z);
  }
 
@@ -162,7 +165,7 @@ export class GameApp{
    this.world=tickWorld(progress.world,elapsed);
    if(progress.completed){
     const result=applyActivityEffects(this.character,progress.completed.id);
-    this.character=result.character;this.say(result.activity.feedback);this.drawActions();
+    this.character=result.character;this.say(result.activity.feedback);this.drawSkills();this.drawActions();
    }
    this.drawNeeds();this.drawTime();if(this.world.currentActivity)this.drawActions();
    if(!this.persistenceReady)return;
@@ -248,11 +251,13 @@ export class GameApp{
    const activity=ACTIVITIES[id];if(!activity)continue;
    const button=document.createElement('button');button.type='button';button.className='action-button';
    button.textContent=activity.label+' · '+activity.duration+' min';
+   button.disabled=this.world.paused;
    button.addEventListener('click',()=>void this.beginActivity(id));root.append(button);
   }
  }
 
  private async beginActivity(id:string):Promise<void>{
+  if(this.world.paused){this.say('Retome a simulação antes de iniciar uma atividade.',true);return;}
   try{this.world=startActivity(this.world,id);this.drawActions();await this.saveWorld();this.say(ACTIVITIES[id].label+' começou. O tempo avança enquanto a atividade acontece.');}
   catch(error){this.say(this.errorText(error),true);}
  }
