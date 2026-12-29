@@ -1,39 +1,35 @@
-# Biblioteca 3D do Guarda-Roupa
+# Biblioteca Pixel Art do Guarda-Roupa
 
-Esta pasta será o catálogo central de modelos e peças 3D que o editor poderá listar no guarda-roupa. Preferir GLB/glTF para runtime no navegador e VRM para avatares completos quando adequado.
+Esta pasta será a biblioteca central de personagens e itens em pixel art do Pomodoro Pixel Life. A direção do projeto foi alterada para **2D pixel art**; não manteremos pipeline, modelos, formatos ou ferramentas de personagens 3D.
 
 ## Estrutura planejada
 
-- `characters/`: avatares completos para testes de importação/visualização; não são roupas.
-- `bases/`: corpos e cabeças-base.
-- `hair/`: cabelos e peças de cabelo.
-- `clothing/tops/`, `bottoms/`, `dresses/`, `outerwear/`, `shoes/`: peças vestíveis.
-- `accessories/`: chapéus, orelhas, joias, bolsas etc.
-- `materials/`: materiais e texturas.
-- `manifests/`: catálogo JSON lido pelo guarda-roupa.
+- `characters/`: personagens completos e presets para testes.
+- `bases/body/`: corpos-base e variações de silhueta.
+- `bases/heads/`: cabeças e formatos de rosto.
+- `face/eyes/`, `face/eyebrows/`, `face/mouth/`: elementos faciais combináveis.
+- `hair/`: cabelos, franjas, laterais e partes traseiras.
+- `clothing/tops/`, `bottoms/`, `skirts/`, `dresses/`, `outerwear/`, `shoes/`: roupas por categoria.
+- `accessories/`: joias, brincos, chapéus, bolsas e outros acessórios.
+- `spritesheets/`: folhas de sprites organizadas por personagem, peça ou animação.
+- `animations/`: sequências de quadros para idle, caminhada, ações e expressões.
+- `palettes/`: paletas de cores reutilizáveis.
+- `manifests/`: catálogo JSON dos assets e suas compatibilidades.
 
-## Nova direção artística
+## Regras de montagem
 
-Pesquisar modelos originais de VTubers 3D e personagens anime 3D com qualidade visual próxima ao acabamento de Genshin Impact: rostos detalhados, olhos expressivos, cabelo em mechas volumosas, roupas elaboradas, acessórios e materiais toon/NPR.
+1. Definir uma resolução-base e uma escala consistente para os sprites.
+2. Usar camadas e pontos de encaixe padronizados para cabelo, rosto, roupas e acessórios.
+3. Manter alinhamento, pivô e dimensões consistentes entre peças compatíveis.
+4. Planejar as animações para que as peças modulares continuem alinhadas em todos os quadros.
+5. Registrar origem, autor, licença e atribuição exigida para cada asset.
+6. Não adicionar assets externos sem verificar a licença e a permissão de modificação/uso no projeto.
+7. Manter arquivos-fonte editáveis quando disponíveis, além dos sprites exportados.
 
-Genshin Impact é apenas referência visual. Não incorporar modelos oficiais extraídos do jogo nem fan models de personagens protegidos sem autorização adequada. Não usar modelos da seleção anterior como candidatos ou substitutos.
+## Estado da migração
 
-## Política de importação
-
-1. Verificar a página exata do modelo e garantir que a imagem apresentada corresponda ao arquivo anunciado.
-2. Confirmar licença de modelo, texturas, rig, animações e dependências separadamente.
-3. Confirmar que a licença permite uso no jogo, modificação e redistribuição necessárias.
-4. Baixar somente após aprovação explícita do usuário.
-5. Manter licença/README original junto dos arquivos.
-6. Testar rig, escala, materiais, expressões, clipping e desempenho.
-7. Não tratar avatar completo como roupa modular; peças vestíveis precisam ser separadas e compatíveis com o corpo/rig.
-
-## Estado atual
-
-A lista antiga de candidatos foi removida. O manifesto foi zerado para não carregar modelos rejeitados. Nenhum binário foi baixado ou instalado.
-
-O guarda-roupa deve listar como instalados somente itens com `status: "installed"` e caminho local validado. Itens externos não devem aparecer como se já estivessem no projeto.
+A documentação e a pesquisa específicas de personagens 3D foram removidas do projeto. Nenhum modelo 3D foi mantido como asset ativo. A biblioteca será reorganizada para pixel art; os sprites e dimensões definitivas serão definidos antes de criar um grande conjunto de peças.
 
 ## Próxima etapa
 
-Selecionar e aprovar uma base VTuber/anime 3D que corresponda à direção visual; depois testar o sistema de roupas com essa mesma base, evitando construir o guarda-roupa sobre modelos que serão descartados.
+Definir o estilo pixel art, a resolução-base dos personagens e o conjunto inicial de animações. Depois, criar uma personagem-base e validar a troca de cabelo, olhos, roupas e acessórios por camadas.
