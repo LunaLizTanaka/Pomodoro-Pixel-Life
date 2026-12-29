@@ -6,5 +6,6 @@
 - Vite 8.4.6 — MIT — https://github.com/vitejs/vite.
 - TypeScript 7.1.2 — Apache-2.0 — https://github.com/microsoft/TypeScript.
 - Vitest 5.1.2 — MIT — https://github.com/vitest-dev/vitest.
+- Sims CC converter core — adapted from `infinition/sims-package2glb` by Fabien Polly, MIT License. See `wasm-converter/LICENSE.sims-package2glb` and `wasm-converter/THIRD_PARTY_NOTICES.md` for the preserved license and attribution.
 
 This covers software dependencies only, not avatars, textures, animations, sounds or other assets. Player-imported files are not bundled in this repository.
