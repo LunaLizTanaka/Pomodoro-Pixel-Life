@@ -108,45 +108,52 @@ fn chunk_ref(value: u32, base: usize) -> Option<usize> {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Element {
     usage: u8,
     usage_index: u8,
+    format: u8,
     offset: usize,
     size: usize,
 }
 
+fn format_size(format: u8) -> Option<usize> {
+    match format {
+        0 | 4 | 5 | 6 | 8 | 9 | 11 | 13 | 14 => Some(4),
+        1 | 7 | 10 | 12 | 16 | 255 => Some(8),
+        15 => Some(4),
+        2 => Some(12),
+        3 => Some(16),
+        _ => None,
+    }
+}
+
 fn parse_vrtf(chunk: &[u8]) -> Option<(usize, Vec<Element>)> {
-    if chunk.len() < 16 {
+    if chunk.len() < 20 || chunk.get(..4)? != b"VRTF" {
         return None;
     }
     let stride = u32_at(chunk, 8) as usize;
     let count = u32_at(chunk, 12) as usize;
-    if stride == 0 || stride > 256 || count > 32 || 20 + count * 4 > chunk.len() {
+    if stride == 0 || stride > 256 || count > 32 ||
+        20usize.checked_add(count.checked_mul(4)?)? > chunk.len() {
         return None;
     }
-    let mut elements: Vec<Element> = (0..count)
-        .map(|i| {
-            let at = 20 + i * 4;
-            Element {
-                usage: chunk[at],
-                usage_index: chunk[at + 1],
-                offset: chunk[at + 3] as usize,
-                size: 0,
-            }
-        })
-        .collect();
-
-    // An element's width is the gap to the next one, so it never has to be
-    // guessed from the format code -- which Sims 3 and Sims 4 number differently.
-    let mut order: Vec<usize> = (0..count).collect();
-    order.sort_by_key(|&i| elements[i].offset);
-    for (n, &i) in order.iter().enumerate() {
-        let next = order
-            .get(n + 1)
-            .map(|&j| elements[j].offset)
-            .unwrap_or(stride);
-        elements[i].size = next.saturating_sub(elements[i].offset);
+    let mut elements = Vec::with_capacity(count);
+    for index in 0..count {
+        let at = 20 + index * 4;
+        let format = chunk[at + 2];
+        let size = format_size(format)?;
+        let offset = chunk[at + 3] as usize;
+        if offset.checked_add(size)? > stride {
+            return None;
+        }
+        elements.push(Element {
+            usage: chunk[at],
+            usage_index: chunk[at + 1],
+            format,
+            offset,
+            size,
+        });
     }
     Some((stride, elements))
 }
@@ -163,6 +170,125 @@ fn unit_byte(byte: u8) -> f32 {
     (byte as f32 / 255.0) * 2.0 - 1.0
 }
 
+fn half_to_f32(value: u16) -> f32 {
+    let sign = ((value & 0x8000) as u32) << 16;
+    let exponent = ((value >> 10) & 0x1F) as u32;
+    let fraction = (value & 0x03FF) as u32;
+    let bits = match exponent {
+        0 if fraction == 0 => sign,
+        0 => {
+            let mut mantissa = fraction;
+            let mut exp = 113u32;
+            while mantissa & 0x0400 == 0 {
+                mantissa <<= 1;
+                exp -= 1;
+            }
+            sign | (exp << 23) | ((mantissa & 0x03FF) << 13)
+        }
+        0x1F => sign | 0x7F80_0000 | (fraction << 13),
+        _ => sign | ((exponent + 112) << 23) | (fraction << 13),
+    };
+    f32::from_bits(bits)
+}
+
+fn signed_10(value: u32) -> f32 {
+    let raw = (value & 0x3FF) as i32;
+    let signed = if raw & 0x200 != 0 { raw - 0x400 } else { raw };
+    (signed as f32 / 511.0).clamp(-1.0, 1.0)
+}
+
+fn decode_vec3(bytes: &[u8], format: u8, semantic_normal: bool) -> Option<[f32; 3]> {
+    let f32_component = |at: usize| -> Option<f32> {
+        let value = f32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?);
+        value.is_finite().then_some(value)
+    };
+    let i16_component = |at: usize| -> Option<f32> {
+        Some(i16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?) as f32)
+    };
+    let u16_component = |at: usize| -> Option<f32> {
+        Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?) as f32)
+    };
+    let values = match format {
+        2 | 3 => [f32_component(0)?, f32_component(4)?, f32_component(8)?],
+        5 => {
+            // ColorUByte4 stores packed normal/tangent XYZ in reversed byte order.
+            if !semantic_normal { return None; }
+            let decode = |channel: u8| if channel == 0 { -1.0 } else { ((channel as f32 + 1.0) / 128.0) - 1.0 };
+            [decode(*bytes.get(2)?), decode(*bytes.get(1)?), decode(*bytes.get(0)?)]
+        }
+        7 => {
+            // Short4 is homogeneous: the fourth lane is an unsigned divisor.
+            let divisor = u16::from_le_bytes(bytes.get(6..8)?.try_into().ok()?) as f32;
+            let divisor = if divisor == 0.0 { 32767.0 } else { divisor };
+            [i16_component(0)? / divisor, i16_component(2)? / divisor, i16_component(4)? / divisor]
+        }
+        8 => {
+            let channel = |at: usize| -> Option<f32> { Some(unit_byte(*bytes.get(at)?)) };
+            [channel(0)?, channel(1)?, channel(2)?]
+        }
+        10 | 255 => {
+            let channel = |at: usize| -> Option<f32> {
+                Some((i16_component(at)? / 32767.0).clamp(-1.0, 1.0))
+            };
+            [channel(0)?, channel(2)?, channel(4)?]
+        }
+        12 => {
+            let channel = |at: usize| -> Option<f32> { Some((u16_component(at)? / 65535.0) * 2.0 - 1.0) };
+            [channel(0)?, channel(2)?, channel(4)?]
+        }
+        13 | 14 => {
+            let packed = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?);
+            if format == 13 {
+                [signed_10(packed), signed_10(packed >> 10), signed_10(packed >> 20)]
+            } else {
+                [
+                    (packed & 0x3FF) as f32 / 1023.0,
+                    ((packed >> 10) & 0x3FF) as f32 / 1023.0,
+                    ((packed >> 20) & 0x3FF) as f32 / 1023.0,
+                ]
+            }
+        }
+        16 => [
+            half_to_f32(u16::from_le_bytes(bytes.get(0..2)?.try_into().ok()?)),
+            half_to_f32(u16::from_le_bytes(bytes.get(2..4)?.try_into().ok()?)),
+            half_to_f32(u16::from_le_bytes(bytes.get(4..6)?.try_into().ok()?)),
+        ],
+        _ => return None,
+    };
+    values.iter().all(|value| value.is_finite()).then_some(values)
+}
+
+fn decode_vec2(bytes: &[u8], format: u8) -> Option<[f32; 2]> {
+    let values = match format {
+        1 => [
+            f32::from_le_bytes(bytes.get(0..4)?.try_into().ok()?),
+            f32::from_le_bytes(bytes.get(4..8)?.try_into().ok()?),
+        ],
+        6 | 9 => [
+            i16::from_le_bytes(bytes.get(0..2)?.try_into().ok()?) as f32 / 32767.0,
+            i16::from_le_bytes(bytes.get(2..4)?.try_into().ok()?) as f32 / 32767.0,
+        ],
+        11 => [
+            u16::from_le_bytes(bytes.get(0..2)?.try_into().ok()?) as f32 / 65535.0,
+            u16::from_le_bytes(bytes.get(2..4)?.try_into().ok()?) as f32 / 65535.0,
+        ],
+        15 => [
+            half_to_f32(u16::from_le_bytes(bytes.get(0..2)?.try_into().ok()?)),
+            half_to_f32(u16::from_le_bytes(bytes.get(2..4)?.try_into().ok()?)),
+        ],
+        7 | 10 | 255 => [
+            i16::from_le_bytes(bytes.get(0..2)?.try_into().ok()?) as f32 / 32767.0,
+            i16::from_le_bytes(bytes.get(2..4)?.try_into().ok()?) as f32 / 32767.0,
+        ],
+        12 => [
+            u16::from_le_bytes(bytes.get(0..2)?.try_into().ok()?) as f32 / 65535.0,
+            u16::from_le_bytes(bytes.get(2..4)?.try_into().ok()?) as f32 / 65535.0,
+        ],
+        _ => return None,
+    };
+    values.iter().all(|value| value.is_finite()).then_some(values)
+}
+
 fn parse_vbuf(
     chunk: &[u8],
     stride: usize,
@@ -170,7 +296,7 @@ fn parse_vbuf(
     byte_offset: usize,
     wanted: usize,
 ) -> Option<Vertices> {
-    if stride == 0 {
+    if stride == 0 || chunk.len() < 16 {
         return None;
     }
     let payload_start = 16usize.checked_add(byte_offset)?;
@@ -180,125 +306,115 @@ fn parse_vbuf(
         return None;
     }
     let mut out = Vertices::default();
-
-    for i in 0..count {
-        let base = i * stride;
+    for index in 0..count {
+        let row_start = index.checked_mul(stride)?;
+        let row = payload.get(row_start..row_start.checked_add(stride)?)?;
+        let mut position = None;
+        let mut normal = None;
+        let mut uv = None;
+        let mut tangent = None;
         for element in elements {
-            let Some(at) = base.checked_add(element.offset) else { continue };
-            let Some(element_end) = at.checked_add(element.size) else { continue };
-            if element_end > payload.len() {
-                continue;
-            }
+            let bytes = row.get(element.offset..element.offset.checked_add(element.size)?)?;
             match element.usage {
-                USAGE_POSITION => {
-                    if element.size >= 12 {
-                        out.positions.push([
-                            f32_at(payload, at),
-                            f32_at(payload, at + 4),
-                            f32_at(payload, at + 8),
-                        ]);
-                    } else if element.size >= 8 {
-                        // Homogeneous: the fourth short is the divisor. Sims 4
-                        // always writes 32767; Sims 3 varies it per vertex
-                        // (32767, 16383, 10922) to spend precision where needed.
-                        let w = match i16_at(payload, at + 6) {
-                            0 => 32767.0,
-                            w => w as f32,
-                        };
-                        out.positions.push([
-                            i16_at(payload, at) as f32 / w,
-                            i16_at(payload, at + 2) as f32 / w,
-                            i16_at(payload, at + 4) as f32 / w,
-                        ]);
-                    }
+                USAGE_POSITION if element.usage_index == 0 && position.is_none() => {
+                    position = decode_vec3(bytes, element.format, false);
                 }
-                USAGE_NORMAL => {
-                    if element.size >= 12 {
-                        out.normals.push([
-                            f32_at(payload, at),
-                            f32_at(payload, at + 4),
-                            f32_at(payload, at + 8),
-                        ]);
-                    } else if element.size >= 3 {
-                        out.normals.push([
-                            unit_byte(payload[at]),
-                            unit_byte(payload[at + 1]),
-                            unit_byte(payload[at + 2]),
-                        ]);
-                    }
+                USAGE_NORMAL if normal.is_none() => {
+                    normal = decode_vec3(bytes, element.format, true);
                 }
-                USAGE_UV if element.usage_index == 0 => {
-                    if element.size >= 8 {
-                        out.uvs.push([f32_at(payload, at), f32_at(payload, at + 4)]);
-                    } else if element.size >= 4 {
-                        out.uvs.push([
-                            i16_at(payload, at) as f32 / 32767.0,
-                            i16_at(payload, at + 2) as f32 / 32767.0,
-                        ]);
-                    }
+                USAGE_UV if element.usage_index == 0 && uv.is_none() => {
+                    uv = decode_vec2(bytes, element.format);
                 }
-                USAGE_TANGENT => {
-                    if element.size >= 12 {
-                        out.tangents.push([
-                            f32_at(payload, at),
-                            f32_at(payload, at + 4),
-                            f32_at(payload, at + 8),
-                        ]);
-                    } else if element.size >= 3 {
-                        out.tangents.push([
-                            unit_byte(payload[at]),
-                            unit_byte(payload[at + 1]),
-                            unit_byte(payload[at + 2]),
-                        ]);
-                    }
+                USAGE_TANGENT if tangent.is_none() => {
+                    tangent = decode_vec3(bytes, element.format, true);
                 }
                 _ => {}
             }
         }
+        out.positions.push(position?);
+        if let Some(value) = normal { out.normals.push(value); }
+        if let Some(value) = uv { out.uvs.push(value); }
+        if let Some(value) = tangent { out.tangents.push(value); }
     }
-
-    if out.positions.len() != count {
-        return None;
-    }
-    for list in [&mut out.normals, &mut out.tangents] {
-        if list.len() != count {
-            list.clear();
-        }
-    }
-    if out.uvs.len() != count {
-        out.uvs.clear();
-    }
+    if out.normals.len() != count { out.normals.clear(); }
+    if out.tangents.len() != count { out.tangents.clear(); }
+    if out.uvs.len() != count { out.uvs.clear(); }
     Some(out)
 }
 
-/// Indices are stored as successive differences over the *whole* buffer, so the
-/// chain is unrolled in full before the mesh's slice is cut out of it.
-fn parse_ibuf(chunk: &[u8], offset: usize, wanted: usize) -> Vec<u32> {
+fn primitive_index_count(primitive_type: u8, primitive_count: usize) -> Option<usize> {
+    let value = match primitive_type {
+        3 => primitive_count.checked_mul(3)?, // triangle list
+        4 | 5 => primitive_count.checked_add(2)?, // triangle fan / strip
+        7 => primitive_count.checked_mul(4)?, // quad list
+        _ => return None,
+    };
+    (value <= MAX_INDICES_PER_MESH).then_some(value)
+}
+
+fn parse_ibuf(chunk: &[u8], offset: usize, primitive_count: usize, primitive_type: u8) -> Vec<u32> {
     if chunk.len() < 16 {
         return Vec::new();
     }
-    let delta = u32_at(chunk, 8) & 1 != 0;
-    let payload = &chunk[16..];
-    let total = payload.len() / 2;
-    if total > MAX_INDICES_PER_MESH {
+    let flags = u32_at(chunk, 8);
+    if flags & 0x4 != 0 { return Vec::new(); } // Display lists need a separate decoder.
+    let Some(wanted) = primitive_index_count(primitive_type, primitive_count) else {
         return Vec::new();
-    }
+    };
+    if wanted == 0 { return Vec::new(); }
+    let use_32_bit = flags & 0x2 != 0;
+    let delta = flags & 0x1 != 0;
+    let payload = &chunk[16..];
+    let width = if use_32_bit { 4usize } else { 2usize };
+    let total = payload.len() / width;
+    if total > MAX_INDICES_PER_MESH { return Vec::new(); }
     let mut all = Vec::with_capacity(total);
     let mut current = 0i64;
-    for i in 0..total {
-        let raw = i16_at(payload, i * 2);
-        if delta {
-            current += raw as i64;
+    for index in 0..total {
+        let at = index * width;
+        let raw = if use_32_bit {
+            if delta {
+                i32::from_le_bytes([payload[at], payload[at+1], payload[at+2], payload[at+3]]) as i64
+            } else {
+                u32::from_le_bytes([payload[at], payload[at+1], payload[at+2], payload[at+3]]) as i64
+            }
+        } else if delta {
+            i16::from_le_bytes([payload[at], payload[at+1]]) as i64
         } else {
-            current = u16::from_le_bytes([payload[i * 2], payload[i * 2 + 1]]) as i64;
+            u16::from_le_bytes([payload[at], payload[at+1]]) as i64
+        };
+        current = if delta { current.saturating_add(raw) } else { raw };
+        all.push(if current < 0 || current > u32::MAX as i64 { u32::MAX } else { current as u32 });
+    }
+    let Some(end) = offset.checked_add(wanted) else { return Vec::new() };
+    let Some(slice) = all.get(offset..end) else { return Vec::new() };
+    let mut triangles = Vec::with_capacity(primitive_count.saturating_mul(6));
+    match primitive_type {
+        3 => triangles.extend_from_slice(slice),
+        4 => {
+            let Some(&hub) = slice.first() else { return Vec::new() };
+            for index in 1..slice.len().saturating_sub(1) {
+                triangles.extend_from_slice(&[hub, slice[index], slice[index + 1]]);
+            }
         }
-        all.push(current.max(0) as u32);
+        5 => {
+            for index in 0..slice.len().saturating_sub(2) {
+                let tri = if index % 2 == 0 {
+                    [slice[index], slice[index + 1], slice[index + 2]]
+                } else {
+                    [slice[index + 1], slice[index], slice[index + 2]]
+                };
+                triangles.extend_from_slice(&tri);
+            }
+        }
+        7 => {
+            for quad in slice.chunks_exact(4) {
+                triangles.extend_from_slice(&[quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]]);
+            }
+        }
+        _ => {}
     }
-    let end = offset.checked_add(wanted).unwrap_or(usize::MAX).min(all.len());
-    if offset >= end {
-        return Vec::new();
-    }
-    all[offset..end].to_vec()
+    triangles
 }
 
 /// Texture references declared by a material chunk, keyed by parameter hash.
