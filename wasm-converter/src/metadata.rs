@@ -705,8 +705,10 @@ mod tests {
         assert_eq!(parsed["containers"][0]["position"][1], 0.75);
         assert_eq!(parsed["containers"][0]["position"][2], -0.5);
         assert_eq!(parsed["cones"].as_array().unwrap().len(), 1);
-        assert_eq!(parsed["cones"][0]["cone"]["radius"], 0.85);
-        assert_eq!(parsed["cones"][0]["cone"]["angle"], 1.2);
+        let radius = parsed["cones"][0]["cone"]["radius"].as_f64().unwrap();
+        let angle = parsed["cones"][0]["cone"]["angle"].as_f64().unwrap();
+        assert!((radius - 0.85).abs() < 1e-6);
+        assert!((angle - 1.2).abs() < 1e-6);
     }
 
     #[test]
