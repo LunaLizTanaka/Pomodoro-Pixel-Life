@@ -30,6 +30,23 @@ export function createDefaultCharacter(name='Personagem',id='demo-character'): C
   return {id,name:name.trim()||'Personagem',createdAt:now,updatedAt:now,needs:createDefaultNeeds(),skills:createDefaultSkills()};
 }
 export function createDefaultWorld(): WorldState { return {id:'main',day:1,minuteOfDay:480,speed:1,paused:false,updatedAt:Date.now()}; }
+/**
+ * Restores a saved world after the page has been reopened.
+ *
+ * Build Mode used to persist `paused: true` without persisting why it was
+ * paused. Older saves therefore looked unpaused in the UI but blocked avatar
+ * movement forever. New saves carry the pause state that existed before Build
+ * Mode; old ambiguous pause flags are resumed once so the user is not trapped.
+ */
+export function restoreWorldAfterReload(world: WorldState): WorldState {
+  const { buildModePreviousPaused, ...savedWorld } = world;
+  return {
+    ...savedWorld,
+    paused: typeof buildModePreviousPaused === 'boolean'
+      ? buildModePreviousPaused
+      : false
+  };
+}
 function clamp(value:number):number { return Math.max(0,Math.min(100,value)); }
 export function tickCharacter(character:CharacterRecord,minutes:number):CharacterRecord {
   if(!Number.isFinite(minutes)||minutes<=0)return character;
