@@ -85,7 +85,7 @@ Arquivos enviados nesta conversa:
 
 Os arquivos foram recebidos como anexos da conversa. Eles ainda não foram adicionados ao repositório e não devem ser commitados automaticamente. Os dois ZIPs `三色堇` foram comparados por SHA-256 e são cópias idênticas; a coleção conta apenas uma vez nos 29 pacotes únicos.
 
-Seis pacotes já foram convertidos em teste local. Não afirmar que um móvel está integrado até validar GLB, texturas, escala, orientação, colisão, ponto de aproximação, interação e renderização real na sala.
+Seis pacotes já foram convertidos em teste local com a versão anterior de saída única; a nova exportação separa instâncias de modelo em GLBs individuais e precisa ser repetida nos anexos reais. Não afirmar que um móvel está integrado até validar GLB, texturas, escala, orientação, colisão, ponto de aproximação, interação e renderização real na sala.
 
 ## 5. Importação de The Sims 4 CC — objetivo aprovado
 
@@ -164,12 +164,12 @@ Não embutir o aplicativo Tauri/Windows. O núcleo Rust foi isolado em `wasm-con
 Implementado na branch `feat/life-sim-browser-mvp`:
 - `src/game/dbpf.ts`: leitor TypeScript de DBPF v2 para inventariar recursos, validar limites e expor tipos, grupos, instâncias e tamanhos.
 - `src/game/cc-library.ts`: importação de `.package` individual e `.zip`; ZIP stored/deflate, CRC32, limites de tamanho/quantidade e suporte a nomes UTF-8, GBK e Info-ZIP Unicode Path.
-- `src/game/cc-import.worker.ts`: leitura e conversão no Web Worker, com progresso, cancelamento e processamento por pacote sem manter todos os membros descompactados simultaneamente.
-- `wasm-converter/`: núcleo Rust adaptado de `sims-package2glb`, com `wasm-bindgen`, exportação GLB binário e build `wasm32-unknown-unknown` para uso no navegador.
+- `src/game/cc-import.worker.ts`: leitura e conversão no Web Worker, com progresso, cancelamento e retorno de vários GLBs separados por pacote quando há múltiplas instâncias de modelo.
+- `wasm-converter/`: núcleo Rust adaptado de `sims-package2glb`, com `wasm-bindgen`, exportação de **um GLB por instância distinta de modelo MODL/MLOD** e build `wasm32-unknown-unknown` para uso no navegador.
 - UI Biblioteca de CC: seleção de pacote para conversão, estado/progresso, erros por arquivo e cancelamento.
 - `src/game/database.ts`: Dexie v2 com a tabela `ccAssets` para guardar GLB e metadados localmente no IndexedDB.
-- `src/game/cc-preview.ts`: visualizador GLB isolado da sala, com `GLTFLoader`, rotação/zoom por OrbitControls e execução do primeiro clipe incorporado quando existir.
-- A conversão e o armazenamento são locais no navegador; os arquivos de origem e GLBs não são enviados automaticamente a servidores e não foram commitados ao GitHub.
+- `src/game/cc-preview.ts`: visualizador GLB isolado da sala, com `GLTFLoader`, rotação/zoom por OrbitControls e execução do primeiro clipe incorporado quando existir. Cada GLB exportado aparece como item individual na biblioteca.
+- Cada pacote convertido pode gerar vários GLBs separados: malhas que pertencem à mesma instância de modelo permanecem juntas; instâncias distintas são exportadas como assets separados. A conversão e o armazenamento são locais no navegador; os arquivos de origem e GLBs não são enviados automaticamente a servidores e não foram commitados ao GitHub.
 
 ### Testes com os anexos reais (cópias locais, sem publicar os binários)
 
@@ -184,7 +184,7 @@ Implementado na branch `feat/life-sim-browser-mvp`:
 
 - O conversor aceita DBPF v2 do The Sims 4; DBPF v1 (The Sims 2) e conteúdo com compressor RefPack (The Sims 3) são recusados. Recursos/compressões desconhecidos também são recusados.
 - A entrada de conversão tem limite de 50 MiB; há limites para quantidade/tamanho de recursos, descompressão acumulada, resolução e número total de texturas e tamanho de GLB.
-- A conversão escolhe os recursos de modelo/LOD disponíveis e limita a seleção de texturas/recolorações. Ainda não há seletor de swatches/recolors na interface, nem garantia de que todos os pacotes com dependências externas sejam autossuficientes.
+- A conversão escolhe o melhor LOD por instância de modelo e exporta uma saída GLB por instância. Malhas que compõem o mesmo objeto ficam juntas no GLB desse objeto; não há seletor de swatches/recolors na interface, nem garantia de que todos os pacotes com dependências externas sejam autossuficientes.
 - ZIP64, arquivos ZIP criptografados, ZIPs multivolume e métodos ZIP fora de stored/deflate não são suportados.
 - A prévia 3D está implementada, mas ainda não foi validada visualmente em ChromeOS/Android. A execução do Worker com um ZIP real foi testada localmente com o bundle gerado; isso não substitui a validação interativa no navegador do usuário.
 - A biblioteca salva GLBs no IndexedDB, mas backup/exportação da biblioteca completa e recuperação em outro dispositivo ainda não foram implementados.
@@ -265,3 +265,8 @@ Critérios de aceite:
 ## 10. Estado desta atualização documental
 
 O inventário, a conversão WASM, o painel da Biblioteca de CC, o armazenamento local e a prévia 3D estão implementados na branch de trabalho. A validação real local cobriu seis pacotes, mas não substitui a inspeção visual em Chromebook/Android. A substituição dos móveis na sala, colisões/posicionamento por móvel e animações corporais continuam pendentes.
+
+
+### Correção de exportação multiobjeto — 2026-12-29
+
+A usuária identificou que a conversão anterior achatava as malhas de um pacote em um único GLB, misturando objetos distintos. A implementação foi corrigida: o conversor agora agrupa recursos MODL/MLOD pela instância do modelo, escolhe o melhor LOD dentro de cada instância e exporta um GLB separado para cada instância. As malhas que compõem o mesmo móvel continuam juntas no GLB correspondente. O Worker retorna a lista de saídas e a Biblioteca salva cada GLB como item individual, com prévia e download separados. A validação automatizada dessa alteração ainda está em andamento; os seis testes reais anteriores não validam o novo comportamento multiobjeto.
