@@ -187,20 +187,13 @@ fn collect_catalog_flags(package: &Package) -> (u32, u32, usize) {
     let mut low = 0u32;
     let mut parsed_count = 0usize;
     for resource in package.resources.iter().filter(|r| r.kind == TYPE_COBJ) {
-        for payload in context_objects(&resource.data) {
-            if let Some((item_high, item_low)) = parse_catalog_flags(payload) {
-                high |= item_high;
-                low |= item_low;
-                parsed_count += 1;
-            }
-        }
-        // Some package creators store a single CTProductObject without a context wrapper.
-        if parsed_count == 0 {
-            if let Some((item_high, item_low)) = parse_catalog_flags(&resource.data) {
-                high |= item_high;
-                low |= item_low;
-                parsed_count += 1;
-            }
+        // COBJ is a CTProductObject binary record, not one of the ContextData
+        // wrapper resources (FTPT/RSLT). Its own version may equal 3, so trying
+        // ContextData first can reinterpret the record header as wrapper data.
+        if let Some((item_high, item_low)) = parse_catalog_flags(&resource.data) {
+            high |= item_high;
+            low |= item_low;
+            parsed_count += 1;
         }
     }
     (high, low, parsed_count)
