@@ -83,7 +83,11 @@ fn parse_catalog_flags(data: &[u8]) -> Option<(u32, u32)> {
     let aural_material_version = u32_at(data, at)?; at += 4;
     if aural_material_version > 1 || !skip(&mut at, 12, data.len()) { return None; }
     let aural_properties_version = u32_at(data, at)?; at += 4;
-    if aural_properties_version > 3 || !skip(&mut at, 4, data.len()) { return None; }
+    // The published template stops at v3, but current CC records use v5.
+    // In the observed v4/v5 layout the v3 prefix is retained through
+    // mAmbienceFileInstanceId + isOverrideAmbience; newer trailing data is
+    // outside the placement fields extracted here.
+    if aural_properties_version > 5 || !skip(&mut at, 4, data.len()) { return None; }
     if aural_properties_version > 1 && !skip(&mut at, 4, data.len()) { return None; }
     if aural_properties_version > 2 && !skip(&mut at, 9, data.len()) { return None; }
 
