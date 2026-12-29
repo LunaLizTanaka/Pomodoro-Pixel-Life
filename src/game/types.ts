@@ -19,6 +19,8 @@ export interface FurniturePlacement {
   parentSlotResourceKey?: string;
   parentSlotIndex?: number;
   slotRotationRows?: number[];
+  /** Full local/world orientation used after detaching a rotated surface item. */
+  worldRotationQuaternion?: number[];
 }
 export interface WorldState {
   placedFurniture?: FurniturePlacement[];

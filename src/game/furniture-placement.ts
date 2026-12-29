@@ -59,6 +59,9 @@ export function normalizeFurniturePlacements(value: unknown): FurniturePlacement
       Array.isArray(item.slotRotationRows) && item.slotRotationRows.length === 9 &&
       item.slotRotationRows.every(Number.isFinite)
       ? item.slotRotationRows.map(Number) : undefined;
+    const worldRotationQuaternion = Array.isArray(item.worldRotationQuaternion) &&
+      item.worldRotationQuaternion.length === 4 && item.worldRotationQuaternion.every(Number.isFinite)
+      ? item.worldRotationQuaternion.map(Number) : undefined;
     const validInteractions = ['bed', 'desk', 'kitchen', 'sofa', 'phone', 'bathroom', 'plant'];
     const interaction = typeof item.interaction === 'string' && validInteractions.includes(item.interaction)
       ? item.interaction as FurniturePlacement['interaction'] : undefined;
@@ -71,7 +74,8 @@ export function normalizeFurniturePlacements(value: unknown): FurniturePlacement
       ...(anchor ? { anchor } : {}),
       ...(y !== undefined ? { y } : {}),
       ...(parentFurnitureId && parentSlotResourceKey && parentSlotIndex !== undefined && slotRotationRows
-        ? { parentFurnitureId, parentSlotResourceKey, parentSlotIndex, slotRotationRows } : {})
+        ? { parentFurnitureId, parentSlotResourceKey, parentSlotIndex, slotRotationRows } : {}),
+      ...(worldRotationQuaternion ? { worldRotationQuaternion } : {})
     });
     seen.add(item.id);
   }
