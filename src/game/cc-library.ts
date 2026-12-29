@@ -405,7 +405,7 @@ export function initializeCcLibrary(): void {
     activeWorker = null;
   }, { once: true });
 
-  const startImport = (files: FileList): void => {
+  const startImport = (files: FileList | File[]): void => {
     activeWorker?.terminate();
     pendingCards.clear();
     activeConversions.clear();
@@ -576,4 +576,57 @@ export function initializeCcLibrary(): void {
     const files = input.files;
     if (files?.length) startImport(files);
   });
+
+  // Static hosting cannot list a directory. The explicit manifest provides a
+  // deterministic catalogue and keeps package files in their original folder.
+  const catalogueButton = document.createElement('button');
+  catalogueButton.type = 'button';
+  catalogueButton.className = 'cc-convert-button';
+  catalogueButton.textContent = 'Carregar CC do catálogo do projeto';
+  catalogueButton.addEventListener('click', () => {
+    catalogueButton.disabled = true;
+    catalogueButton.textContent = 'Carregando pacotes…';
+    status.textContent = 'Lendo o manifesto e baixando os pacotes CC do projeto…';
+    void (async () => {
+      try {
+        const base = import.meta.env.BASE_URL + 'assets/furniture/custom-cc/';
+        const response = await fetch(base + 'manifest.json', { cache: 'no-cache' });
+        if (!response.ok) throw new Error('Manifesto do catálogo indisponível (HTTP ' + response.status + ').');
+        const manifest = await response.json() as {
+          version?: number;
+          assets?: Array<{ id?: string; file?: string; type?: string }>;
+        };
+        if (manifest.version !== 1 || !Array.isArray(manifest.assets)) {
+          throw new Error('Manifesto de CC inválido ou incompatível.');
+        }
+        const packageFiles: File[] = [];
+        const seen = new Set<string>();
+        for (const entry of manifest.assets) {
+          if (entry.type !== 'package' || typeof entry.file !== 'string' ||
+              !entry.file.toLowerCase().endsWith('.package') ||
+              entry.file.includes('/') || entry.file.includes('\\\\') || entry.file.includes('..')) {
+            throw new Error('Entrada inválida no manifesto do catálogo.');
+          }
+          if (seen.has(entry.file)) continue;
+          seen.add(entry.file);
+          const fileResponse = await fetch(base + encodeURIComponent(entry.file));
+          if (!fileResponse.ok) {
+            throw new Error('Não foi possível baixar ' + entry.file + ' (HTTP ' + fileResponse.status + ').');
+          }
+          const blob = await fileResponse.blob();
+          if (blob.size === 0) throw new Error(entry.file + ' está vazio.');
+          packageFiles.push(new File([blob], entry.file, { type: 'application/octet-stream' }));
+        }
+        if (packageFiles.length === 0) throw new Error('O catálogo não contém pacotes .package.');
+        startImport(packageFiles);
+      } catch (error) {
+        status.textContent = error instanceof Error ? error.message : 'Falha ao carregar o catálogo CC.';
+      } finally {
+        catalogueButton.disabled = false;
+        catalogueButton.textContent = 'Carregar CC do catálogo do projeto';
+      }
+    })();
+  });
+  const importLabel = input.parentElement;
+  if (importLabel?.parentElement) importLabel.parentElement.insertBefore(catalogueButton, input.parentElement.nextSibling);
 }
