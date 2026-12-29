@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {database} from './database';
 import {ACTIVITIES,NEED_META,SKILL_META,advanceActivity,applyActivityEffects,createDefaultCharacter,createDefaultWorld,formatGameTime,startActivity,tickCharacter,tickWorld} from './simulation';
-import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,type InteractableObject} from './world';
+import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,type FurnitureRuntime,type InteractableObject} from './world';
 import {loadVrmAvatar,type LoadedAvatar} from './vrm-loader';
 import type {CharacterRecord,NeedState,SkillId,WorldState} from './types';
 
@@ -19,6 +19,7 @@ export class GameApp{
  private floor:THREE.Mesh;
  private actor=new THREE.Group();
  private targets:THREE.Object3D[]=[];
+ private furniture=new Map<string,FurnitureRuntime>();
  private character=createDefaultCharacter();
  private world:WorldState=createDefaultWorld();
  private avatar:LoadedAvatar|null=null;
@@ -40,10 +41,10 @@ export class GameApp{
   this.controls=new OrbitControls(this.camera,canvas);
   this.scene.background=new THREE.Color(0xf3e8e4);
   this.scene.fog=new THREE.Fog(0xf3e8e4,17,35);
-  this.camera.position.set(10.5,9.5,12.5);
-  this.controls.target.set(0,1.1,0);
+  this.camera.position.set(6.8,6.1,8.5);
+  this.controls.target.set(0,.95,0);
   this.controls.enableDamping=true;this.controls.dampingFactor=.06;
-  this.controls.minDistance=3.2;this.controls.maxDistance=18;this.controls.maxPolarAngle=Math.PI*.48;this.controls.update();
+  this.controls.minDistance=2.35;this.controls.maxDistance=14;this.controls.maxPolarAngle=Math.PI*.48;this.controls.update();
   this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
   this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -51,14 +52,15 @@ export class GameApp{
   const sun=new THREE.DirectionalLight(0xffeddc,2.4);sun.position.set(-4,9,6);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);this.scene.add(sun);
   this.floor=createRoom(this.scene);
   this.scene.traverse(object=>{if(object.userData.interaction)this.targets.push(object);});
-  this.actor.add(createPlaceholderCharacter());this.actor.position.set(0,0,.7);this.scene.add(this.actor);
+  this.actor.add(createPlaceholderCharacter());this.actor.position.set(0,0,.35);this.scene.add(this.actor);
   this.bindEvents();this.resize();this.drawNeeds();this.drawSkills();this.drawTime();this.drawActions();
   this.animate();
  }
 
  async initialize():Promise<void>{
   try{
-   await loadFurnitureAssets(this.scene);
+   const loadedFurniture=await loadFurnitureAssets(this.scene);
+   this.furniture=new Map(loadedFurniture.map(item=>[item.id,item]));
    this.targets=[];this.scene.traverse(object=>{if(object.userData.interaction)this.targets.push(object);});
    await database.open();this.persistenceReady=true;
    this.world=(await database.world.get('main'))??createDefaultWorld();
@@ -117,11 +119,11 @@ export class GameApp{
    const id=this.getInteraction(hit.object);if(!id)return;
    this.selected=INTERACTABLES[id];
    const p=hit.object.getWorldPosition(new THREE.Vector3());
-   this.destination=new THREE.Vector3(THREE.MathUtils.clamp(p.x,-5.4,5.4),0,THREE.MathUtils.clamp(p.z+1.2,-4.4,4.4));
+   this.destination=new THREE.Vector3(THREE.MathUtils.clamp(p.x,-3.05,3.05),0,THREE.MathUtils.clamp(p.z+1.0,-2.55,2.55));
    this.drawActions();this.say(this.selected.title+' selecionado.');return;
   }
   const ground=this.raycaster.intersectObject(this.floor,false)[0];
-  if(ground){this.destination=ground.point.clone();this.destination.x=THREE.MathUtils.clamp(this.destination.x,-5.4,5.4);this.destination.z=THREE.MathUtils.clamp(this.destination.z,-4.4,4.4);this.destination.y=0;this.selected=null;this.drawActions();}
+  if(ground){this.destination=ground.point.clone();this.destination.x=THREE.MathUtils.clamp(this.destination.x,-3.05,3.05);this.destination.z=THREE.MathUtils.clamp(this.destination.z,-2.55,2.55);this.destination.y=0;this.selected=null;this.drawActions();}
  };
 
  private getInteraction(object:THREE.Object3D):InteractableObject['id']|null{
@@ -141,7 +143,10 @@ export class GameApp{
   if(this.disposed)return;
   this.frame=requestAnimationFrame(this.animate);
   const delta=Math.min(this.clock.getDelta(),.05);
-  this.controls.update();this.moveCharacter(delta);this.controls.target.lerp(new THREE.Vector3(this.actor.position.x,this.actor.position.y+1.05,this.actor.position.z),Math.min(1,delta*2.4));this.avatar?.vrm.update(delta);
+  this.controls.update();this.moveCharacter(delta);
+  this.controls.target.lerp(new THREE.Vector3(this.actor.position.x,this.actor.position.y+.95,this.actor.position.z),Math.min(1,delta*2.4));
+  for(const item of this.furniture.values())item.update(delta);
+  this.avatar?.vrm.update(delta);
   this.renderer.render(this.scene,this.camera);
  };
 
@@ -152,8 +157,8 @@ export class GameApp{
   if(distance<.12){this.destination=null;return;}
   const direction=offset.normalize();
   this.actor.position.addScaledVector(direction,Math.min(distance,delta*2.2));
-  this.actor.position.x=THREE.MathUtils.clamp(this.actor.position.x,-5.4,5.4);
-  this.actor.position.z=THREE.MathUtils.clamp(this.actor.position.z,-4.4,4.4);
+  this.actor.position.x=THREE.MathUtils.clamp(this.actor.position.x,-3.05,3.05);
+  this.actor.position.z=THREE.MathUtils.clamp(this.actor.position.z,-2.55,2.55);
   this.actor.rotation.y=Math.atan2(direction.x,direction.z);
  }
 
@@ -168,6 +173,7 @@ export class GameApp{
    if(progress.completed){
     const result=applyActivityEffects(this.character,progress.completed.id);
     this.character=result.character;this.say(result.activity.feedback);this.drawSkills();this.drawActions();
+    if(progress.completed.id==='study'||progress.completed.id==='draw')this.playFurnitureAnimation('desk','close');
    }
    this.drawNeeds();this.drawTime();if(this.world.currentActivity)this.drawActions();
    if(!this.persistenceReady)return;
@@ -258,14 +264,20 @@ export class GameApp{
   }
  }
 
+ private playFurnitureAnimation(furnitureId:string,clipName:string):void{
+  const runtime=this.furniture.get(furnitureId);
+  if(runtime?.clipNames.includes(clipName))runtime.play(clipName);
+ }
+
  private async beginActivity(id:string):Promise<void>{
   if(this.world.paused){this.say('Retome a simulação antes de iniciar uma atividade.',true);return;}
-  try{this.world=startActivity(this.world,id);this.drawActions();await this.saveWorld();this.say(ACTIVITIES[id].label+' começou. O tempo avança enquanto a atividade acontece.');}
+  try{this.world=startActivity(this.world,id);if((id==='study'||id==='draw')&&this.selected?.id==='desk')this.playFurnitureAnimation('desk','open');this.drawActions();await this.saveWorld();this.say(ACTIVITIES[id].label+' começou. O tempo avança enquanto a atividade acontece.');}
   catch(error){this.say(this.errorText(error),true);}
  }
  private async cancelActivity():Promise<void>{
   if(!this.world.currentActivity)return;
   const updated:WorldState={...this.world};delete updated.currentActivity;this.world={...updated,updatedAt:Date.now()};
+  if(this.selected?.id==='desk')this.playFurnitureAnimation('desk','close');
   this.drawActions();await this.saveWorld();this.say('Atividade cancelada. Nenhuma recompensa foi aplicada.');
  }
 
