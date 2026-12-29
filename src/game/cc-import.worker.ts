@@ -7,7 +7,7 @@ type CcWorkerRequest =
 type CcWorkerResponse =
   | { type: 'progress'; fileName: string; index: number; total: number }
   | { type: 'complete'; result: Awaited<ReturnType<typeof scanCcFiles>> }
-  | { type: 'converted'; sourceId: string; fileName: string; packageName: string; glb: ArrayBuffer }
+  | { type: 'converted'; sourceId: string; fileName: string; packageName: string; assets: Array<{ name: string; glb: ArrayBuffer }> }
   | { type: 'conversion-failure'; sourceId: string; message: string }
   | { type: 'failure'; message: string };
 
@@ -19,7 +19,7 @@ interface CcWorkerScope {
 
 interface SimsConverterModule {
   default: () => Promise<unknown>;
-  convert_package: (input: Uint8Array) => Uint8Array;
+  convert_package_assets: (input: Uint8Array) => Array<{ name: string; glb: Uint8Array }>;
 }
 
 interface PackageSource {
@@ -85,18 +85,23 @@ workerScope.addEventListener('message', event => {
     try {
       const bytes = await readCcPackageBytes(source.file, source.entryIndex);
       const converter = await loadConverter();
-      const glbBytes = converter.convert_package(new Uint8Array(bytes));
-      const glb = glbBytes.buffer.slice(
-        glbBytes.byteOffset,
-        glbBytes.byteOffset + glbBytes.byteLength
-      ) as ArrayBuffer;
+      const converted = converter.convert_package_assets(new Uint8Array(bytes));
+      const assets = converted.map(asset => {
+        const bytesView = asset.glb;
+        const glb = bytesView.buffer.slice(
+          bytesView.byteOffset,
+          bytesView.byteOffset + bytesView.byteLength
+        ) as ArrayBuffer;
+        return { name: asset.name, glb };
+      });
+      if (assets.length === 0) throw new Error('no_mesh');
       workerScope.postMessage({
         type: 'converted',
         sourceId: request.sourceId,
         fileName: source.file.name,
         packageName: source.packageName,
-        glb
-      }, [glb]);
+        assets
+      }, assets.map(asset => asset.glb));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       workerScope.postMessage({
