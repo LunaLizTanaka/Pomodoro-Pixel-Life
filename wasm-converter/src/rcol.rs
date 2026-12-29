@@ -936,8 +936,7 @@ mod malformed_resource_tests {
         let mut ibuf = b"IBUF".to_vec();
         write_u32_vec(&mut ibuf, 1);
         write_u32_vec(&mut ibuf, 0x2); // 32-bit indices
-        write_u32_vec(&mut ibuf, 0); // display list usage
-        write_u32_vec(&mut ibuf, 0); // reserved
+        write_u32_vec(&mut ibuf, 0); // display-list usage
         for value in [99u32, 100_000, 100_001, 100_002] {
             write_u32_vec(&mut ibuf, value);
         }
@@ -962,8 +961,7 @@ mod malformed_resource_tests {
         let mut ibuf = b"IBUF".to_vec();
         write_u32_vec(&mut ibuf, 1);
         write_u32_vec(&mut ibuf, 0);
-        write_u32_vec(&mut ibuf, 0);
-        write_u32_vec(&mut ibuf, 0);
+        write_u32_vec(&mut ibuf, 0); // display-list usage
         for value in [0u16, 1, 2, 3] { ibuf.extend_from_slice(&value.to_le_bytes()); }
         assert_eq!(parse_ibuf(&ibuf, 0, 2, 5), vec![0,1,2, 2,1,3]);
         assert_eq!(parse_ibuf(&ibuf, 0, 2, 4), vec![0,1,2, 0,2,3]);

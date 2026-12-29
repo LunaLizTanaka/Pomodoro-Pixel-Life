@@ -359,6 +359,29 @@ mod corpus_tests {
         for package_name in sample_packages() {
             let bytes = std::fs::read(root.join(package_name))
                 .unwrap_or_else(|error| panic!("{package_name}: {error}"));
+            let package = dbpf::read(&bytes).expect("read corpus DBPF for diagnostics");
+            let model_keys = crate::metadata::model_resource_keys(&package);
+            eprintln!(
+                "CC MODEL GRAPH {} objectModelKeys={:?}",
+                package_name,
+                model_keys.iter().map(|key| format!("{:08X}:{:08X}:{:016X}", key.type_id, key.group, key.instance)).collect::<Vec<_>>()
+            );
+            for resource in package.resources.iter().filter(|resource|
+                resource.kind == dbpf::TYPE_MODL || resource.kind == dbpf::TYPE_MLOD
+            ) {
+                let key = ResourceKey { instance: resource.instance, type_id: resource.kind, group: resource.group };
+                let layout = rcol::Rcol::parse(&resource.data).map(|container| {
+                    (0..container.len()).map(|index| {
+                        let tag = container.tag(index).map(|value| String::from_utf8_lossy(value).into_owned()).unwrap_or_default();
+                        let version = container.chunk(index).map(|chunk| u32::from_le_bytes(chunk.get(4..8).unwrap_or(&[0;4]).try_into().unwrap_or([0;4]))).unwrap_or(0);
+                        format!("{tag}@{version:08X}")
+                    }).collect::<Vec<_>>()
+                });
+                eprintln!(
+                    "CC MODEL RESOURCE {} key={:08X}:{:08X}:{:016X} matched={} chunks={:?}",
+                    package_name, key.type_id, key.group, key.instance, model_keys.contains(&key), layout
+                );
+            }
             let assets = convert_assets(&bytes)
                 .unwrap_or_else(|error| panic!("{package_name}: conversion failed: {error}"));
             assert!(!assets.is_empty(), "{package_name}: no GLB assets were emitted");
