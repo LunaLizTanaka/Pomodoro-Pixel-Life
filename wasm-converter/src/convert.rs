@@ -1,6 +1,6 @@
 use crate::dbpf::{self, Package};
 use crate::glb;
-use crate::rcol::{self, Mesh};
+use crate::rcol::{self, Mesh, ResourceKey};
 use crate::texture::{self, Image};
 use std::collections::{HashMap, HashSet};
 
@@ -48,9 +48,9 @@ fn best_models(package: &Package) -> Vec<Mesh> {
 }
 
 fn add_decoded_texture(
-    images: &mut HashMap<u64, Image>,
+    images: &mut HashMap<ResourceKey, Image>,
     total_pixels: &mut u64,
-    id: u64,
+    id: ResourceKey,
     data: &[u8],
 ) {
     if images.contains_key(&id) || images.len() >= MAX_DECODED_TEXTURES {
@@ -67,7 +67,7 @@ fn add_decoded_texture(
     images.insert(id, image);
 }
 
-fn decoded_images(package: &Package, meshes: &[Mesh]) -> HashMap<u64, Image> {
+fn decoded_images(package: &Package, meshes: &[Mesh]) -> HashMap<ResourceKey, Image> {
     let mut requested = Vec::new();
     let mut seen = HashSet::new();
 
@@ -97,7 +97,10 @@ fn decoded_images(package: &Package, meshes: &[Mesh]) -> HashMap<u64, Image> {
 
     for id in requested {
         if let Some(resource) = package.resources.iter().find(|resource| {
-            resource.kind == dbpf::TYPE_IMG && resource.instance == id
+            resource.kind == id.type_id
+                && resource.group == id.group
+                && resource.instance == id.instance
+                && resource.kind == dbpf::TYPE_IMG
         }) {
             add_decoded_texture(&mut images, &mut total_pixels, id, &resource.data);
         }
@@ -129,7 +132,7 @@ fn decoded_images(package: &Package, meshes: &[Mesh]) -> HashMap<u64, Image> {
     images
 }
 
-fn choose_fallback_texture(images: &HashMap<u64, Image>) -> Option<u64> {
+fn choose_fallback_texture(images: &HashMap<ResourceKey, Image>) -> Option<ResourceKey> {
     images
         .iter()
         .filter(|(_, image)| !texture::is_normal_map(image))
@@ -174,7 +177,7 @@ pub fn inspect(input: &[u8]) -> Result<String, String> {
 
 fn convert_model_group(
     meshes: &[Mesh],
-    images: &HashMap<u64, Image>,
+    images: &HashMap<ResourceKey, Image>,
     model_name: &str,
 ) -> Result<Vec<u8>, String> {
     if meshes.is_empty() {
@@ -214,7 +217,9 @@ fn convert_model_group(
                     let png = texture::to_png(&converted, false).ok()?;
                     Some(builder.add_texture(&format!("n{id:016X}"), &png))
                 });
-                let name = diffuse.map(|id| format!("mat_{id:016X}")).unwrap_or_else(|| "mat_default".into());
+                let name = diffuse
+                    .map(|id| format!("mat_{:08X}_{:08X}_{:016X}", id.type_id, id.group, id.instance))
+                    .unwrap_or_else(|| "mat_default".into());
                 let index = builder.add_material(
                     &name,
                     base.map(|(texture_index, _)| texture_index),
