@@ -21,6 +21,8 @@ export interface WorldState {
   activeCharacterId?: string; currentActivity?: ActivityProgress; updatedAt: number;
   /** Pause state to restore after a reload that happened while Build Mode was open. */
   buildModePreviousPaused?: boolean;
+  /** Version marker for the persisted pause semantics. */
+  pauseStateVersion?: 1;
 }
 export interface ActivityDefinition {
   id: string; label: string; duration: number; effects: Partial<NeedState>;
