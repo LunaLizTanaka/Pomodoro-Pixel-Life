@@ -223,6 +223,131 @@ fn collect_catalog_flags(package: &Package) -> Vec<Value> {
     entries
 }
 
+const TYPE_OBJD: u32 = 0xC0DB5AE7;
+
+const OBJD_TUNING: u32 = 0x790FA4BC;
+const OBJD_TUNING_ID: u32 = 0xB994039B;
+const OBJD_RIG: u32 = 0xE206AE4F;
+const OBJD_SLOT: u32 = 0x8A85AFF3;
+const OBJD_MODEL: u32 = 0x8D20ACC6;
+const OBJD_FOOTPRINT: u32 = 0x6C737AD8;
+const OBJD_COMPONENTS: u32 = 0xE6E421FB;
+const OBJD_MATERIAL_VARIANT: u32 = 0xECD5A95F;
+const OBJD_PRICE: u32 = 0xE4F4FAA4;
+const OBJD_POSITIVE_ENVIRONMENT: u32 = 0x7236BEEA;
+const OBJD_NEGATIVE_ENVIRONMENT: u32 = 0x44FC7512;
+
+fn parse_objd_tgi_list(data: &[u8], offset: usize) -> Option<Vec<Value>> {
+    let word_length = u32_at(data, offset)? as usize;
+    if word_length % 4 != 0 { return None; }
+    let count = word_length / 4;
+    if count > 128 { return None; }
+    let start = offset.checked_add(4)?;
+    let bytes_needed = count.checked_mul(16)?;
+    if start.checked_add(bytes_needed)? > data.len() { return None; }
+    let mut entries = Vec::with_capacity(count);
+    for index in 0..count {
+        let at = start.checked_add(index.checked_mul(16)?)?;
+        let instance = u64_at(data, at)?.rotate_left(32);
+        let type_id = u32_at(data, at + 8)?;
+        let group = u32_at(data, at + 12)?;
+        entries.push(json!({
+            "instance": format!("{instance:016X}"),
+            "type": format!("{type_id:08X}"),
+            "group": format!("{group:08X}")
+        }));
+    }
+    Some(entries)
+}
+
+fn parse_objd_string(data: &[u8], offset: usize) -> Option<String> {
+    let length = u32_at(data, offset)? as usize;
+    if length > 32_768 { return None; }
+    let start = offset.checked_add(4)?;
+    let bytes = data.get(start..start.checked_add(length)?)?;
+    Some(String::from_utf8_lossy(bytes).into_owned())
+}
+
+fn parse_objd_components(data: &[u8], offset: usize) -> Option<Vec<u32>> {
+    let count = u32_at(data, offset)? as usize;
+    if count > 512 { return None; }
+    let start = offset.checked_add(4)?;
+    if start.checked_add(count.checked_mul(4)?)? > data.len() { return None; }
+    (0..count).map(|index| u32_at(data, start + index * 4)).collect()
+}
+
+/// OBJD is a property table: the header points to a table of (property ID, data offset).
+/// The selected fields connect one catalog swatch to its model, rig, slots, footprint and tuning.
+fn parse_objd(data: &[u8]) -> Option<Value> {
+    if data.len() < 8 { return None; }
+    let version = u16_at(data, 0)?;
+    let table_position = u32_at(data, 2)? as usize;
+    if table_position.checked_add(2)? > data.len() { return None; }
+    let entry_count = u16_at(data, table_position)? as usize;
+    if entry_count > 256 { return None; }
+    let table_start = table_position.checked_add(2)?;
+    if table_start.checked_add(entry_count.checked_mul(8)?)? > data.len() { return None; }
+
+    let mut tuning = None;
+    let mut tuning_id = None;
+    let mut model = Vec::new();
+    let mut rig = Vec::new();
+    let mut slots = Vec::new();
+    let mut footprint = Vec::new();
+    let mut components = Vec::new();
+    let mut material_variant = None;
+    let mut price = None;
+    let mut positive_environment = None;
+    let mut negative_environment = None;
+
+    for index in 0..entry_count {
+        let entry = table_start + index * 8;
+        let property = u32_at(data, entry)?;
+        let offset = u32_at(data, entry + 4)? as usize;
+        if offset >= data.len() { continue; }
+        match property {
+            OBJD_TUNING => tuning = parse_objd_string(data, offset),
+            OBJD_TUNING_ID => tuning_id = u64_at(data, offset),
+            OBJD_MODEL => model = parse_objd_tgi_list(data, offset).unwrap_or_default(),
+            OBJD_RIG => rig = parse_objd_tgi_list(data, offset).unwrap_or_default(),
+            OBJD_SLOT => slots = parse_objd_tgi_list(data, offset).unwrap_or_default(),
+            OBJD_FOOTPRINT => footprint = parse_objd_tgi_list(data, offset).unwrap_or_default(),
+            OBJD_COMPONENTS => components = parse_objd_components(data, offset).unwrap_or_default(),
+            OBJD_MATERIAL_VARIANT => material_variant = parse_objd_string(data, offset),
+            OBJD_PRICE => price = u32_at(data, offset),
+            OBJD_POSITIVE_ENVIRONMENT => positive_environment = f32_at(data, offset),
+            OBJD_NEGATIVE_ENVIRONMENT => negative_environment = f32_at(data, offset),
+            _ => {}
+        }
+    }
+
+    Some(json!({
+        "version": version,
+        "tuning": tuning,
+        "tuningId": tuning_id.map(|value| format!("{value:016X}")),
+        "models": model,
+        "rigs": rig,
+        "slots": slots,
+        "footprints": footprint,
+        "components": components,
+        "materialVariant": material_variant,
+        "price": price,
+        "positiveEnvironmentScore": positive_environment,
+        "negativeEnvironmentScore": negative_environment
+    }))
+}
+
+fn collect_object_definitions(package: &Package) -> Vec<Value> {
+    package.resources.iter()
+        .filter(|resource| resource.kind == TYPE_OBJD)
+        .filter_map(|resource| parse_objd(&resource.data).map(|definition| json!({
+            "instance": format!("{:016X}", resource.instance),
+            "group": format!("{:08X}", resource.group),
+            "definition": definition
+        })))
+        .collect()
+}
+
 fn collect_slot_counts(package: &Package) -> Value {
     let mut counts = [0u32; 5];
     for resource in package.resources.iter().filter(|r| r.kind == TYPE_RSLT) {
@@ -249,6 +374,7 @@ fn collect_slot_counts(package: &Package) -> Value {
 pub fn extract(package: &Package) -> Value {
     let (placement, routing, templates) = collect_footprints(package);
     let catalog_entries = collect_catalog_flags(package);
+    let object_definitions = collect_object_definitions(package);
     let first_catalog = catalog_entries.first();
     let placement_flags_high = first_catalog.and_then(|entry| entry["flagsHigh"].as_u64()).unwrap_or(0) as u32;
     let placement_flags_low = first_catalog.and_then(|entry| entry["flagsLow"].as_u64()).unwrap_or(0) as u32;
@@ -271,6 +397,7 @@ pub fn extract(package: &Package) -> Value {
         "slotDecoSize": slot_deco_size,
         "catalogEntries": catalog_entries,
         "catalogRecordsParsed": catalog_records,
+        "objectDefinitions": object_definitions,
         "footprint": placement,
         "routingFootprint": routing,
         "footprintTemplates": templates,
