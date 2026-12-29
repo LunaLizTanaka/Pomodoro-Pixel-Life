@@ -5,6 +5,7 @@ mod texture;
 mod convert;
 
 use wasm_bindgen::prelude::*;
+use js_sys::{Array, Object, Reflect, Uint8Array};
 
 #[wasm_bindgen]
 pub fn inspect_package(input: &[u8]) -> Result<String, JsValue> {
@@ -14,6 +15,20 @@ pub fn inspect_package(input: &[u8]) -> Result<String, JsValue> {
 #[wasm_bindgen]
 pub fn convert_package(input: &[u8]) -> Result<Vec<u8>, JsValue> {
     convert::convert(input).map_err(|message| JsValue::from_str(&message))
+}
+
+#[wasm_bindgen]
+pub fn convert_package_assets(input: &[u8]) -> Result<Array, JsValue> {
+    let assets = convert::convert_assets(input).map_err(|message| JsValue::from_str(&message))?;
+    let output = Array::new();
+    for (name, bytes) in assets {
+        let item = Object::new();
+        let data = Uint8Array::from(bytes.as_slice());
+        Reflect::set(&item, &JsValue::from_str("name"), &JsValue::from_str(&name))?;
+        Reflect::set(&item, &JsValue::from_str("glb"), &data)?;
+        output.push(&item);
+    }
+    Ok(output)
 }
 
 #[cfg(test)]
