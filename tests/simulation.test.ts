@@ -32,9 +32,16 @@ describe('life simulation core',()=>{
  });
  it('restores movement after reopening a legacy save paused by the old Build Mode',()=>{
   const legacy={...createDefaultWorld(),paused:true};
+  delete legacy.pauseStateVersion;
   const restored=restoreWorldAfterReload(legacy);
   expect(restored.paused).toBe(false);
+  expect(restored.pauseStateVersion).toBe(1);
   expect(restored.buildModePreviousPaused).toBeUndefined();
+ });
+
+ it('preserves a manual pause in a save using the current pause-state version',()=>{
+  const manuallyPaused={...createDefaultWorld(),paused:true};
+  expect(restoreWorldAfterReload(manuallyPaused).paused).toBe(true);
  });
  it('restores the real pause state after reopening during the new Build Mode',()=>{
   const unpausedBeforeBuild={...createDefaultWorld(),paused:true,buildModePreviousPaused:false};
