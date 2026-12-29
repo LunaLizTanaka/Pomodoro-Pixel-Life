@@ -294,3 +294,68 @@ pub fn convert(input: &[u8]) -> Result<Vec<u8>, String> {
     }
     Err("multiple_models_use_convert_assets".into())
 }
+
+
+#[cfg(test)]
+mod corpus_tests {
+    use super::*;
+    use serde_json::Value;
+
+    fn sample_packages() -> Vec<&'static str> {
+        vec![
+            "LUCK.[Jul-101]Cute Star Pillow1.package",
+            "LUCK.[Jul-104]Cute Kitty Single Bed.package",
+            "LUCK.[Jul-107]Cute Kitty Cabinet.package",
+            "LUCK.[Jul-110]Cabinet with door curtain.package",
+            "LUCK.[Jul-111]Bedside table with bow tie.package",
+            "LUCK.[Jul-112]Cute wall lamp.package",
+            "LUCK.[Jul-113]Circular photo frame.package",
+            "LUCK.[Jul-114]Hanging cloth on the wall.package",
+        ]
+    }
+
+    fn assert_valid_glb(bytes: &[u8], name: &str) {
+        assert!(bytes.len() >= 20, "{name}: GLB too short");
+        assert_eq!(&bytes[0..4], b"glTF", "{name}: invalid GLB magic");
+        assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()), 2, "{name}: expected glTF 2");
+        assert_eq!(
+            u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize,
+            bytes.len(),
+            "{name}: GLB length does not match its header"
+        );
+        let json_len = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+        let json_type = u32::from_le_bytes(bytes[16..20].try_into().unwrap());
+        assert_eq!(json_type, 0x4E4F534A, "{name}: first GLB chunk must be JSON");
+        assert!(20 + json_len <= bytes.len(), "{name}: JSON chunk outside GLB");
+        let json_bytes = &bytes[20..20 + json_len];
+        let document: Value = serde_json::from_slice(json_bytes).expect("valid glTF JSON");
+        assert!(
+            document["meshes"].as_array().is_some_and(|meshes| !meshes.is_empty()),
+            "{name}: generated GLB has no meshes"
+        );
+        assert!(
+            document["nodes"].as_array().is_some_and(|nodes| !nodes.is_empty()),
+            "{name}: generated GLB has no nodes"
+        );
+        assert!(
+            document["scenes"].as_array().is_some_and(|scenes| !scenes.is_empty()),
+            "{name}: generated GLB has no scene"
+        );
+    }
+
+    #[test]
+    fn converts_all_checked_in_sims4_cc_packages_to_structurally_valid_glb() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../public/assets/furniture/custom-cc");
+        for package_name in sample_packages() {
+            let bytes = std::fs::read(root.join(package_name))
+                .unwrap_or_else(|error| panic!("{package_name}: {error}"));
+            let assets = convert_assets(&bytes)
+                .unwrap_or_else(|error| panic!("{package_name}: conversion failed: {error}"));
+            assert!(!assets.is_empty(), "{package_name}: no GLB assets were emitted");
+            for (asset_name, glb) in assets {
+                assert_valid_glb(&glb, &format!("{package_name} / {asset_name}"));
+            }
+        }
+    }
+}
