@@ -333,6 +333,42 @@ function appendDownloadButton(container: HTMLElement, asset: CcLibraryAssetRecor
   container.append(button);
 }
 
+const thumbnailJobs = new WeakMap<HTMLImageElement, () => void>();
+let thumbnailObserver: IntersectionObserver | null = null;
+
+function observeAssetThumbnail(thumbnail: HTMLImageElement, card: HTMLElement, blob: Blob): void {
+  const generate = (): void => {
+    if (!card.isConnected || thumbnail.dataset.generated === 'true') return;
+    thumbnail.dataset.generated = 'true';
+    thumbnail.dataset.pending = 'true';
+    void import('./cc-preview').then(module => module.createCcThumbnail(blob))
+      .then(src => {
+        if (!card.isConnected) return;
+        thumbnail.src = src;
+        thumbnail.dataset.pending = 'false';
+      })
+      .catch(() => {
+        thumbnail.alt = 'Prévia indisponível';
+        thumbnail.dataset.pending = 'false';
+      });
+  };
+
+  if (typeof IntersectionObserver === 'undefined') {
+    generate();
+    return;
+  }
+  thumbnailJobs.set(thumbnail, generate);
+  thumbnailObserver ??= new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const image = entry.target as HTMLImageElement;
+      thumbnailObserver?.unobserve(image);
+      thumbnailJobs.get(image)?.();
+    }
+  }, { rootMargin: '140px' });
+  thumbnailObserver.observe(thumbnail);
+}
+
 function getCatalogCategory(record: CcLibraryAssetRecord): string {
   const value = (record.name + ' ' + record.sourceFileName + ' ' + record.sourcePackageName)
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -372,11 +408,10 @@ function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): vo
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const layout = document.createElement('div'); layout.className = 'cc-asset-layout';
   const thumbnail = document.createElement('img'); thumbnail.className = 'cc-asset-thumbnail';
-  thumbnail.alt = 'Imagem de ' + record.name; thumbnail.loading = 'lazy';
-  thumbnail.src = '';
-  void import('./cc-preview').then(module => module.createCcThumbnail(record.glb))
-    .then(src => { if (card.isConnected) thumbnail.src = src; })
-    .catch(() => { thumbnail.alt = 'Prévia indisponível'; });
+  thumbnail.alt = 'Imagem de ' + record.name;
+  thumbnail.loading = 'lazy';
+  thumbnail.decoding = 'async';
+  observeAssetThumbnail(thumbnail, card, record.glb);
   const content = document.createElement('div'); content.className = 'cc-asset-content';
   const title = document.createElement('strong');
   title.textContent = record.name;
