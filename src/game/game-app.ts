@@ -173,6 +173,12 @@ export class GameApp{
   this.el<HTMLSelectElement>('room-furniture-interaction').addEventListener('change',event=>
    void this.setSelectedFurnitureInteraction((event.currentTarget as HTMLSelectElement).value)
   );
+  this.el<HTMLSelectElement>('room-furniture-anchor').addEventListener('change',event=>
+   void this.setSelectedFurnitureAnchor((event.currentTarget as HTMLSelectElement).value)
+  );
+  this.el<HTMLInputElement>('room-furniture-height').addEventListener('change',event=>
+   this.setSelectedFurnitureHeight(Number((event.currentTarget as HTMLInputElement).value))
+  );
   this.el<HTMLInputElement>('room-furniture-scale').addEventListener('change',event=>
    this.scaleSelectedFurniture(Number((event.currentTarget as HTMLInputElement).value))
   );
