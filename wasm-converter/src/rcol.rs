@@ -338,8 +338,11 @@ pub fn material_textures(chunk: &[u8]) -> Vec<(u32, ResourceKey)> {
         }
         let mut instance = [0u8; 8];
         instance.copy_from_slice(&chunk[value_at..value_at + 8]);
+        // Sims 4 TGI blocks serialize the QWORD instance with its 32-bit
+        // halves swapped; DBPF index keys use the normalized representation.
+        let instance = u64::from_le_bytes(instance).rotate_left(32);
         out.push((name, ResourceKey {
-            instance: u64::from_le_bytes(instance),
+            instance,
             type_id: u32_at(chunk, value_at + 8),
             group: u32_at(chunk, value_at + 12),
         }));
@@ -665,5 +668,31 @@ mod malformed_resource_tests {
         chunk[0..4].copy_from_slice(b"MTRL");
         write_u32(&mut chunk, 12, u32::MAX);
         assert!(material_textures(&chunk).is_empty());
+    }
+
+    #[test]
+    fn material_tgi_instance_is_normalized_before_resource_lookup() {
+        let expected_instance = 0x1122_3344_5566_7788u64;
+        let stored_instance = expected_instance.rotate_left(32);
+        let mut chunk = b"MTRL".to_vec();
+        chunk.extend_from_slice(&[0u8; 8]);
+        write_u32_vec(&mut chunk, 1); // one material entry
+        write_u32_vec(&mut chunk, 0xABCDEF01); // parameter name
+        write_u32_vec(&mut chunk, 4); // TGI parameter type
+        write_u32_vec(&mut chunk, 4); // four values
+        write_u32_vec(&mut chunk, 32); // relative offset to the 16-byte TGI payload
+        chunk.extend_from_slice(&stored_instance.to_le_bytes());
+        write_u32_vec(&mut chunk, 0x00B2D882);
+        write_u32_vec(&mut chunk, 0x80000000);
+
+        let refs = material_textures(&chunk);
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0].1.instance, expected_instance);
+        assert_eq!(refs[0].1.type_id, 0x00B2D882);
+        assert_eq!(refs[0].1.group, 0x80000000);
+    }
+
+    fn write_u32_vec(data: &mut Vec<u8>, value: u32) {
+        data.extend_from_slice(&value.to_le_bytes());
     }
 }
