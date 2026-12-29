@@ -23,14 +23,30 @@ fn u32_at(data: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
 }
 
-fn block_count(width: u32, height: u32, mipmaps: u32) -> usize {
+const MAX_TEXTURE_INPUT_BYTES: usize = 64 * 1024 * 1024;
+const MAX_TEXTURE_PIXELS: u64 = 4 * 1024 * 1024;
+const MAX_TEXTURE_BLOCKS: usize = 300_000;
+
+fn block_count(width: u32, height: u32, mipmaps: u32) -> Option<usize> {
+    if width == 0
+        || height == 0
+        || (width as u64).checked_mul(height as u64)? > MAX_TEXTURE_PIXELS
+    {
+        return None;
+    }
+
+    let levels = mipmaps.max(1).min(16);
     let mut total = 0usize;
-    for level in 0..mipmaps.max(1) {
+    for level in 0..levels {
         let w = (width >> level).max(1);
         let h = (height >> level).max(1);
-        total += (w.div_ceil(4) * h.div_ceil(4)) as usize;
+        let blocks = (w.div_ceil(4) as usize).checked_mul(h.div_ceil(4) as usize)?;
+        total = total.checked_add(blocks)?;
+        if total > MAX_TEXTURE_BLOCKS {
+            return None;
+        }
     }
-    total
+    Some(total)
 }
 
 /// Turn an EA `DST1`/`DST5` texture back into a DDS any decoder understands.
@@ -45,7 +61,7 @@ fn block_count(width: u32, height: u32, mipmaps: u32) -> usize {
 /// and DST1 keeps only the two colour planes. Anything already DXT is returned
 /// untouched, so Sims 3 files pass straight through.
 pub fn unshuffle(dds: &[u8]) -> Vec<u8> {
-    if dds.len() < 128 || &dds[..4] != b"DDS " {
+    if dds.len() < 128 || dds.len() > MAX_TEXTURE_INPUT_BYTES || &dds[..4] != b"DDS " {
         return dds.to_vec();
     }
     let fourcc = &dds[84..88];
@@ -58,15 +74,20 @@ pub fn unshuffle(dds: &[u8]) -> Vec<u8> {
     let height = u32_at(dds, 12);
     let width = u32_at(dds, 16);
     let mipmaps = u32_at(dds, 28).max(1);
-    let body = &dds[128..];
+    let Some(blocks) = block_count(width, height, mipmaps) else {
+        return dds.to_vec();
+    };
 
-    let stride = if dst5 { 16 } else { 8 };
-    let mut blocks = block_count(width, height, mipmaps);
-    if blocks * stride != body.len() {
-        blocks = body.len() / stride;
+    let stride = if dst5 { 16usize } else { 8usize };
+    let Some(expected_body_bytes) = blocks.checked_mul(stride) else {
+        return dds.to_vec();
+    };
+    let body = &dds[128..];
+    if body.len() != expected_body_bytes {
+        return dds.to_vec();
     }
 
-    let mut out = vec![0u8; blocks * stride];
+    let mut out = vec![0u8; expected_body_bytes];
     if dst5 {
         let (alpha, colour, alpha_idx, colour_idx) = (0, blocks * 2, blocks * 6, blocks * 12);
         for i in 0..blocks {
@@ -74,8 +95,7 @@ pub fn unshuffle(dds: &[u8]) -> Vec<u8> {
             out[at..at + 2].copy_from_slice(&body[alpha + i * 2..alpha + i * 2 + 2]);
             out[at + 2..at + 8].copy_from_slice(&body[alpha_idx + i * 6..alpha_idx + i * 6 + 6]);
             out[at + 8..at + 12].copy_from_slice(&body[colour + i * 4..colour + i * 4 + 4]);
-            out[at + 12..at + 16]
-                .copy_from_slice(&body[colour_idx + i * 4..colour_idx + i * 4 + 4]);
+            out[at + 12..at + 16].copy_from_slice(&body[colour_idx + i * 4..colour_idx + i * 4 + 4]);
         }
     } else {
         let (colour, colour_idx) = (0, blocks * 4);
@@ -222,14 +242,21 @@ fn dds_header(width: u32, height: u32, fourcc: &[u8; 4], linear_size: u32) -> Ve
 
 /// Decode mip level 0 of a DXT1/DXT5 DDS to RGBA8.
 pub fn decode(dds: &[u8]) -> Result<Image, String> {
+    if dds.len() < 128 || dds.len() > MAX_TEXTURE_INPUT_BYTES || &dds[..4] != b"DDS " {
+        return Err("no_dds_header".into());
+    }
+    let height = u32_at(dds, 12);
+    let width = u32_at(dds, 16);
+    let pixel_count = (width as u64)
+        .checked_mul(height as u64)
+        .ok_or_else(|| "bad_texture_size".to_string())?;
+    if width == 0 || height == 0 || pixel_count > MAX_TEXTURE_PIXELS {
+        return Err("bad_texture_size".into());
+    }
+
     let dds = unshuffle(dds);
     if dds.len() < 128 || &dds[..4] != b"DDS " {
         return Err("no_dds_header".into());
-    }
-    let height = u32_at(&dds, 12);
-    let width = u32_at(&dds, 16);
-    if width == 0 || height == 0 || width > 8192 || height > 8192 {
-        return Err("bad_texture_size".into());
     }
     let (dxt1, dxt3, dxt5) = match &dds[84..88] {
         b"DXT1" => (true, false, false),
@@ -246,7 +273,14 @@ pub fn decode(dds: &[u8]) -> Result<Image, String> {
     let stride = if dxt1 { 8 } else { 16 };
     let body = &dds[128..];
     let (bw, bh) = (width.div_ceil(4), height.div_ceil(4));
-    let mut pixels = vec![0u8; (width * height * 4) as usize];
+    let required_blocks = (bw as usize).checked_mul(bh as usize).ok_or_else(|| "bad_texture_size".to_string())?;
+    let required_bytes = required_blocks.checked_mul(stride).ok_or_else(|| "bad_texture_size".to_string())?;
+    if required_bytes > body.len() {
+        return Err("truncated_texture_data".into());
+    }
+    let pixel_bytes = usize::try_from(pixel_count.checked_mul(4).ok_or_else(|| "bad_texture_size".to_string())?)
+        .map_err(|_| "bad_texture_size".to_string())?;
+    let mut pixels = vec![0u8; pixel_bytes];
 
     for by in 0..bh {
         for bx in 0..bw {
@@ -445,4 +479,38 @@ pub fn to_png(image: &Image, keep_alpha: bool) -> Result<Vec<u8>, String> {
         }
     }
     Ok(out)
+}
+
+
+#[cfg(test)]
+mod memory_safety_tests {
+    use super::*;
+
+    fn dds_header(width: u32, height: u32, fourcc: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut bytes = vec![0u8; 128];
+        bytes[..4].copy_from_slice(b"DDS ");
+        bytes[12..16].copy_from_slice(&height.to_le_bytes());
+        bytes[16..20].copy_from_slice(&width.to_le_bytes());
+        bytes[84..88].copy_from_slice(fourcc);
+        bytes.extend_from_slice(body);
+        bytes
+    }
+
+    #[test]
+    fn rejects_texture_dimensions_over_the_pixel_budget() {
+        let bytes = dds_header(4096, 4096, b"DXT1", &[]);
+        assert_eq!(decode(&bytes).unwrap_err(), "bad_texture_size");
+    }
+
+    #[test]
+    fn does_not_unshuffle_inconsistent_dst_plane_lengths() {
+        let bytes = dds_header(4, 4, b"DST5", &[0u8; 8]);
+        assert_eq!(unshuffle(&bytes), bytes);
+    }
+
+    #[test]
+    fn rejects_truncated_texture_blocks() {
+        let bytes = dds_header(4, 4, b"DXT1", &[0u8; 4]);
+        assert_eq!(decode(&bytes).unwrap_err(), "truncated_texture_data");
+    }
 }
