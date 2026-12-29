@@ -12,7 +12,15 @@ Esta pasta será o catálogo central de modelos e peças 3D que o editor poderá
 - `materials/`: materiais e texturas.
 - `manifests/`: catálogo JSON que o guarda-roupa poderá ler.
 
-## Recursos aprovados para avaliação
+## Prioridade artística corrigida (decisão do usuário)
+
+A biblioteca de produção deve priorizar assets de anime 3D compatíveis com as referências fornecidas: rosto delicado, olhos grandes detalhados, cabelo em mechas volumosas e roupas anime elaboradas. Modelos realistas, low-poly ou com estética incompatível não devem ser tratados como candidatos visuais para os personagens finais.
+
+VRoid Studio e modelos VRM de estética anime são referências de fluxo de criação e formato, mas cada modelo/peça precisa ter licença individual verificada. A compatibilidade técnica com VRM não garante qualidade visual nem autorização de redistribuição.
+
+Quaternius (bases e roupas) fica reclassificado como material opcional de teste técnico de rig/modularidade, **não** como referência artística nem como biblioteca visual para o guarda-roupa final. Não priorizar a instalação desses modelos no jogo.
+
+## Recursos encontrados para avaliação técnica (não aprovados como visual final)
 
 | Recurso | Categoria | Licença declarada | Uso no projeto |
 |---|---|---|---|
