@@ -79,6 +79,7 @@ export class GameApp{
     ?{...storedWorld,placedFurniture:normalizeFurniturePlacements(storedWorld.placedFurniture)}
     :createDefaultWorld();
    await database.world.put(this.world);
+   for(const id of this.world.hiddenDefaultFurniture??[])this.removeDefaultFurnitureFromScene(id);
    await this.restorePlacedFurniture();
    this.drawRoomFurniture();
    const records=await database.characters.orderBy('createdAt').toArray();
@@ -322,12 +323,22 @@ export class GameApp{
   const scaleValue=this.el<HTMLElement>('room-furniture-scale-value');
   list.replaceChildren();
   const placements=this.world.placedFurniture??[];
-  if(placements.length===0){
+  const defaults:[string,string][]=[['bed','Cama'],['desk','Escrivaninha e cadeira'],['kitchen','Balcão da cozinha'],['sofa','Sofá'],['phone','Mesa de centro e celular'],['bathroom','Banheiro e chuveiro'],['plant','Planta']];
+  if(placements.length===0&&(this.world.hiddenDefaultFurniture??[]).length===0){
    const note=document.createElement('small');note.className='helper-text';
    note.textContent='Nenhum móvel personalizado colocado. Converta um pacote e use “Colocar no cômodo”.';list.append(note);
   }
   this.el<HTMLDivElement>('furniture-delete-overlay').replaceChildren();
   this.furnitureDeleteButtons.clear();
+  for(const [id,name] of defaults){
+   if((this.world.hiddenDefaultFurniture??[]).includes(id))continue;
+   const card=document.createElement('article');card.className='cc-result-item room-furniture-item default-furniture-item';
+   const title=document.createElement('strong');title.textContent=name+' · móvel padrão';
+   const detail=document.createElement('small');detail.textContent='Parte do mobiliário inicial do jogo.';
+   const remove=document.createElement('button');remove.type='button';remove.className='room-furniture-inline-delete';remove.textContent='×';remove.title='Excluir móvel padrão';remove.setAttribute('aria-label','Excluir '+name);
+   remove.addEventListener('click',()=>void this.removeDefaultFurniture(id));
+   card.append(title,detail,remove);list.append(card);
+  }
   for(const placement of placements){
    const card=document.createElement('article');
    card.className='cc-result-item room-furniture-item'+(placement.id===this.selectedPlacedFurnitureId?' is-selected':'');
@@ -429,6 +440,21 @@ export class GameApp{
   void this.saveFurniturePlacements((this.world.placedFurniture??[]).map(item=>
    item.id===current.id?{...item,rotation}:item
   ));
+ }
+
+ private removeDefaultFurnitureFromScene(id:string):void{
+  const runtime=this.furniture.get(id);
+  if(runtime){this.scene.remove(runtime.root);runtime.mixer.stopAllAction();runtime.root.traverse(object=>{if(!(object instanceof THREE.Mesh))return;object.geometry.dispose();for(const material of (Array.isArray(object.material)?object.material:[object.material])){for(const value of Object.values(material))if(value instanceof THREE.Texture)value.dispose();material.dispose();}});this.furniture.delete(id);}
+  const fallback=this.scene.children.find(object=>object.userData.fallbackFurniture===id);
+  if(fallback)this.scene.remove(fallback);
+ }
+
+ private async removeDefaultFurniture(id:string):Promise<void>{
+  const hidden=new Set(this.world.hiddenDefaultFurniture??[]);if(hidden.has(id))return;
+  this.removeDefaultFurnitureFromScene(id);hidden.add(id);
+  this.world={...this.world,hiddenDefaultFurniture:[...hidden],updatedAt:Date.now()};
+  this.refreshTargets();this.drawRoomFurniture();this.drawActions();await this.saveWorld();
+  this.say('Móvel padrão removido do cômodo.');
  }
 
  private async removeSelectedFurniture():Promise<void>{
