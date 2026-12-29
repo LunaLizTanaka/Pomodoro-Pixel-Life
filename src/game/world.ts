@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-export interface InteractableObject {id:'bed'|'desk'|'kitchen'|'sofa'|'phone';title:string;description:string;actions:string[];}
+export interface InteractableObject {id:'bed'|'desk'|'kitchen'|'sofa'|'phone'|'bathroom'|'plant';title:string;description:string;actions:string[];}
 export const INTERACTABLES:Record<InteractableObject['id'],InteractableObject>={
  bed:{id:'bed',title:'Cama',description:'Um lugar para descansar e recuperar energia.',actions:['sleep']},
  desk:{id:'desk',title:'Escrivaninha',description:'Use a mesa para estudar ou praticar desenho.',actions:['study','draw']},
  kitchen:{id:'kitchen',title:'Cozinha',description:'Prepare alguma coisa para comer.',actions:['snack']},
  sofa:{id:'sofa',title:'Sofá',description:'Um canto confortável para relaxar.',actions:['relax']},
- phone:{id:'phone',title:'Celular',description:'Entre em contato com alguém para melhorar a socialização.',actions:['chat']}
+ phone:{id:'phone',title:'Celular',description:'Converse com alguém ou ouça música.',actions:['chat','music']},
+ bathroom:{id:'bathroom',title:'Banheiro',description:'Cuide da higiene e recupere um pouco de conforto.',actions:['shower']},
+ plant:{id:'plant',title:'Planta',description:'Cuide da planta e pratique jardinagem.',actions:['garden']}
 };
 const colors={wall:0xf4e8e4,floor:0xd9c3b6,trim:0xb88f8d,pink:0xe7b9c5,rose:0xc9899b,cream:0xf8eee3,wood:0xb98f70,dark:0x795d50,green:0x829b80,blue:0x9ebdc7};
 const mat=(color:number)=>new THREE.MeshStandardMaterial({color,roughness:.85});
@@ -32,6 +34,23 @@ export function createRoom(scene:THREE.Scene):THREE.Mesh{
  const kitchen=new THREE.Group();box(kitchen,'Balcão',[2.1,1.05,.9],[-4.45,.58,2.65],colors.cream,'kitchen');box(kitchen,'Tampo',[2.2,.14,1],[-4.45,1.14,2.65],colors.wood,'kitchen');scene.add(kitchen);
  const sofa=new THREE.Group();box(sofa,'Sofá',[2.8,.62,1.15],[.15,.52,3.55],colors.rose,'sofa');box(sofa,'Encosto',[2.8,1.15,.34],[.15,1.05,4],colors.pink,'sofa');scene.add(sofa);
  const phone=new THREE.Group();box(phone,'Mesinha',[.9,.85,.8],[1.9,.48,2.1],colors.wood,'phone');box(phone,'Celular',[.25,.08,.45],[1.9,.95,2.1],0x424a58,'phone');scene.add(phone);
+ const bathroom=new THREE.Group();
+ box(bathroom,'Base do chuveiro',[1.7,.16,1.5],[4.3,.09,-.6],colors.cream,'bathroom');
+ box(bathroom,'Painel do chuveiro',[1.7,2.1,.08],[4.3,1.1,-1.32],colors.blue,'bathroom');
+ box(bathroom,'Lateral do chuveiro',[.08,2.1,1.45],[5.12,1.1,-.6],colors.blue,'bathroom');
+ box(bathroom,'Pia',[.95,.72,.55],[4.45,.43,1.1],colors.cream,'bathroom');
+ box(bathroom,'Tampo da pia',[1.02,.12,.62],[4.45,.84,1.1],colors.blue,'bathroom');
+ scene.add(bathroom);
+ const plant=new THREE.Group();
+ const pot=new THREE.Mesh(new THREE.CylinderGeometry(.24,.3,.48,16),mat(0xc28e7f));
+ pot.position.set(-4.7,.24,-.1);pot.castShadow=true;pot.userData.interaction='plant';plant.add(pot);
+ for(let index=0;index<5;index++){
+  const leaf=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),mat(colors.green));
+  leaf.scale.set(.65,1.35,.65);
+  leaf.position.set(-4.7+Math.cos(index*1.25)*.2,.68+(index%2)*.1,-.1+Math.sin(index*1.25)*.18);
+  leaf.castShadow=true;leaf.userData.interaction='plant';plant.add(leaf);
+ }
+ scene.add(plant);
  return floor;
 }
 export function createPlaceholderCharacter():THREE.Group{
