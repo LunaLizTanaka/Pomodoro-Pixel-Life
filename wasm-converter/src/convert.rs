@@ -11,9 +11,16 @@ const MAX_RECOLOUR_REFERENCES_PER_MESH: usize = 4;
 
 fn best_model_groups(package: &Package) -> Vec<(u64, Vec<Mesh>)> {
     let mut best: HashMap<u64, (usize, Vec<Mesh>)> = HashMap::new();
+    let object_models = crate::metadata::model_instances(package);
 
     for resource in &package.resources {
         if resource.kind != dbpf::TYPE_MODL && resource.kind != dbpf::TYPE_MLOD {
+            continue;
+        }
+        // OBJD explicitly identifies the model instance used by each catalog
+        // object. Ignore unrelated meshes in the package; if a legacy package
+        // has no parsed OBJD model links, retain the previous best-effort path.
+        if !object_models.is_empty() && !object_models.contains(&resource.instance) {
             continue;
         }
         let meshes = rcol::extract(&resource.data);
@@ -156,10 +163,13 @@ fn add_resource_counts(package: &Package) -> (usize, usize, usize) {
 }
 
 pub fn convert_assets_with_metadata(input: &[u8]) -> Result<Vec<(String, Vec<u8>, serde_json::Value)>, String> {
-    // Keep the existing validated geometry path and attach a package-level
-    // Build/Buy manifest. COBJ/FTPT/RSLT metadata is shared by model LODs.
-    let assets = convert_assets(input)?;
+    // Parse DBPF once: model selection and the Build/Buy manifest share the
+    // same resource graph and decompressed resource payloads.
+    if input.len() > MAX_INPUT_BYTES {
+        return Err("package_too_large".into());
+    }
     let package = dbpf::read(input)?;
+    let assets = convert_package(&package)?;
     let manifest = crate::metadata::extract(&package);
     Ok(assets.into_iter().map(|(name, glb)| (name, glb, manifest.clone())).collect())
 }
@@ -259,31 +269,35 @@ fn convert_model_group(
     Ok(output)
 }
 
-/// Converts each distinct MODL/MLOD instance into its own GLB.
+/// Converts each distinct model instance linked by an OBJD into its own GLB.
 /// Meshes belonging to the same model remain together; separate model instances
 /// are never flattened into a single mixed asset.
-pub fn convert_assets(input: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
-    if input.len() > MAX_INPUT_BYTES {
-        return Err("package_too_large".into());
-    }
-    let package = dbpf::read(input)?;
+fn convert_package(package: &Package) -> Result<Vec<(String, Vec<u8>)>, String> {
     if package.sims2 || package.refpack_seen {
         return Err("unsupported_game_version".into());
     }
 
-    let groups = best_model_groups(&package);
+    let groups = best_model_groups(package);
     if groups.is_empty() {
         return Err("no_mesh".into());
     }
 
     let mut outputs = Vec::with_capacity(groups.len());
     for (instance, meshes) in groups {
-        let images = decoded_images(&package, &meshes);
+        let images = decoded_images(package, &meshes);
         let name = format!("model_{instance:016X}");
         let glb = convert_model_group(&meshes, &images, &name)?;
         outputs.push((name, glb));
     }
     Ok(outputs)
+}
+
+pub fn convert_assets(input: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+    if input.len() > MAX_INPUT_BYTES {
+        return Err("package_too_large".into());
+    }
+    let package = dbpf::read(input)?;
+    convert_package(&package)
 }
 
 /// Backwards-compatible single-GLB helper for Rust-side callers.

@@ -349,6 +349,22 @@ fn parse_objd(data: &[u8]) -> Option<Value> {
     }))
 }
 
+pub fn model_instances(package: &Package) -> std::collections::HashSet<u64> {
+    let mut instances = std::collections::HashSet::new();
+    for resource in package.resources.iter().filter(|r| r.kind == TYPE_OBJD) {
+        let Some(definition) = parse_objd(&resource.data) else { continue };
+        let Some(models) = definition["models"].as_array() else { continue };
+        for model in models {
+            if let Some(value) = model["instance"].as_str()
+                .and_then(|text| u64::from_str_radix(text, 16).ok())
+            {
+                instances.insert(value);
+            }
+        }
+    }
+    instances
+}
+
 fn collect_object_definitions(package: &Package) -> Vec<Value> {
     package.resources.iter()
         .filter(|resource| resource.kind == TYPE_OBJD)
