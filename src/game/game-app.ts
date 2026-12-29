@@ -180,6 +180,9 @@ export class GameApp{
   const detail=(event as CustomEvent<{assetId?:string;placementIds?:string[]}>).detail;
   if(!detail?.assetId)return;
   const ids=new Set(detail.placementIds??[]);
+  const selectedRuntime=this.selectedPlacedFurnitureId
+   ?this.placedFurniture.get(this.selectedPlacedFurnitureId)
+   :undefined;
   for(const [id,runtime] of this.placedFurniture){
    if(runtime.assetId!==detail.assetId&&!ids.has(id))continue;
    this.scene.remove(runtime.root);
@@ -194,9 +197,6 @@ export class GameApp{
    this.placedFurniture.delete(id);
   }
   this.world={...this.world,placedFurniture:(this.world.placedFurniture??[]).filter(item=>item.assetId!==detail.assetId),updatedAt:Date.now()};
-  const selectedRuntime=this.selectedPlacedFurnitureId
-   ?this.placedFurniture.get(this.selectedPlacedFurnitureId)
-   :undefined;
   if(this.selectedPlacedFurnitureId&&(ids.has(this.selectedPlacedFurnitureId)||selectedRuntime?.assetId===detail.assetId)){
    this.selectedPlacedFurnitureId=null;this.selected=null;this.pendingActivityId=null;this.destination=null;this.drawActions();
   }
@@ -496,9 +496,9 @@ export class GameApp{
    this.selected=null;this.destination=null;this.pendingActivityId=null;
    const current=this.world.currentActivity;
    if(current&&INTERACTABLES[id].actions.includes(current.id)){
-    const next:{[key:string]:unknown}={...this.world};
-    delete next.currentActivity;
-    this.world=next as WorldState;
+    const updated:WorldState={...this.world};
+    delete updated.currentActivity;
+    this.world=updated;
    }
   }
   this.world={...this.world,hiddenDefaultFurniture:[...hidden],updatedAt:Date.now()};
