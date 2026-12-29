@@ -5,6 +5,7 @@ import {ACTIVITIES,NEED_META,SKILL_META,advanceActivity,applyActivityEffects,cre
 import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,type FurnitureRuntime,type InteractableObject} from './world';
 import {loadVrmAvatar,type LoadedAvatar} from './vrm-loader';
 import type {CharacterRecord,NeedState,SkillId,WorldState} from './types';
+import {findNearestWalkablePoint,isPositionBlocked,moveWithFurnitureCollisions} from './collision';
 
 const MAX_FILE_BYTES=100*1024*1024;
 
@@ -92,6 +93,7 @@ export class GameApp{
   this.canvas.addEventListener('pointerdown',this.onPointerDown);
   this.canvas.addEventListener('pointerup',this.onPointerUp);
   this.el('save-character-button').addEventListener('click',()=>void this.saveCharacter());
+  this.el('close-object-menu').addEventListener('click',()=>{this.selected=null;this.drawActions();});
   this.el<HTMLSelectElement>('character-select').addEventListener('change',event=>{
    const id=(event.currentTarget as HTMLSelectElement).value;if(id)void this.selectCharacter(id);
   });
@@ -118,12 +120,22 @@ export class GameApp{
   if(hit){
    const id=this.getInteraction(hit.object);if(!id)return;
    this.selected=INTERACTABLES[id];
-   const p=hit.object.getWorldPosition(new THREE.Vector3());
-   this.destination=new THREE.Vector3(THREE.MathUtils.clamp(p.x,-3.05,3.05),0,THREE.MathUtils.clamp(p.z+1.0,-2.55,2.55));
-   this.drawActions();this.say(this.selected.title+' selecionado.');return;
+   const approach=findNearestWalkablePoint({x:this.selected.approach[0],z:this.selected.approach[1]});
+   if(!isPositionBlocked(approach)){
+    this.destination=new THREE.Vector3(THREE.MathUtils.clamp(approach.x,-3.25,3.25),0,THREE.MathUtils.clamp(approach.z,-2.72,2.72));
+   }else{
+    this.destination=null;
+    this.say('Não encontrei um espaço livre ao lado deste móvel.',true);
+   }
+   this.drawActions();this.say(this.selected.title+' selecionado. Escolha uma ação no menu.');return;
   }
   const ground=this.raycaster.intersectObject(this.floor,false)[0];
-  if(ground){this.destination=ground.point.clone();this.destination.x=THREE.MathUtils.clamp(this.destination.x,-3.05,3.05);this.destination.z=THREE.MathUtils.clamp(this.destination.z,-2.55,2.55);this.destination.y=0;this.selected=null;this.drawActions();}
+  if(ground){
+   const desired={x:THREE.MathUtils.clamp(ground.point.x,-3.25,3.25),z:THREE.MathUtils.clamp(ground.point.z,-2.72,2.72)};
+   const walkable=findNearestWalkablePoint(desired);
+   this.destination=new THREE.Vector3(walkable.x,0,walkable.z);
+   this.selected=null;this.drawActions();
+  }
  };
 
  private getInteraction(object:THREE.Object3D):InteractableObject['id']|null{
@@ -156,10 +168,14 @@ export class GameApp{
   const distance=offset.length();
   if(distance<.12){this.destination=null;return;}
   const direction=offset.normalize();
-  this.actor.position.addScaledVector(direction,Math.min(distance,delta*2.2));
-  this.actor.position.x=THREE.MathUtils.clamp(this.actor.position.x,-3.05,3.05);
-  this.actor.position.z=THREE.MathUtils.clamp(this.actor.position.z,-2.55,2.55);
+  const step=Math.min(distance,delta*2.2);
+  const moved=moveWithFurnitureCollisions(this.actor.position,{x:direction.x*step,z:direction.z*step});
+  this.actor.position.x=THREE.MathUtils.clamp(moved.x,-3.25,3.25);
+  this.actor.position.z=THREE.MathUtils.clamp(moved.z,-2.72,2.72);
   this.actor.rotation.y=Math.atan2(direction.x,direction.z);
+  if(Math.hypot(this.destination.x-this.actor.position.x,this.destination.z-this.actor.position.z)<.12){
+   this.destination=null;
+  }
  }
 
  private async tick():Promise<void>{
@@ -240,6 +256,7 @@ export class GameApp{
  }
 
  private drawActions():void{
+  this.drawObjectMenu();
   const title=this.el('interaction-title'),description=this.el('interaction-description'),root=this.el('interaction-actions');
   root.replaceChildren();
   const current=this.world.currentActivity;
@@ -261,6 +278,32 @@ export class GameApp{
    button.textContent=activity.label+' · '+activity.duration+' min';
    button.disabled=this.world.paused;
    button.addEventListener('click',()=>void this.beginActivity(id));root.append(button);
+  }
+ }
+
+ private drawObjectMenu():void{
+  const menu=this.el<HTMLDivElement>('object-menu');
+  const title=this.el('object-menu-title');
+  const description=this.el('object-menu-description');
+  const actions=this.el('object-menu-actions');
+  actions.replaceChildren();
+  if(!this.selected){menu.hidden=true;return;}
+  menu.hidden=false;
+  title.textContent=this.selected.title;
+  description.textContent=this.selected.description;
+  if(this.world.currentActivity){
+   description.textContent+=' A personagem está ocupada; termine ou cancele a atividade atual antes de começar outra.';
+   return;
+  }
+  for(const id of this.selected.actions){
+   const activity=ACTIVITIES[id];if(!activity)continue;
+   const button=document.createElement('button');
+   button.type='button';
+   button.className='object-action-button';
+   button.textContent=activity.label+' · '+activity.duration+' min';
+   button.disabled=this.world.paused;
+   button.addEventListener('click',()=>void this.beginActivity(id));
+   actions.append(button);
   }
  }
 
