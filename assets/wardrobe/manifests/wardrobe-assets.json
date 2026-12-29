@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "note": "Catalog entries only. No binary model files are installed yet.",
+  "assets": [
+    {
+      "id": "broadside-50-anime",
+      "name": "Broadside — 50 Free 3D Anime Characters",
+      "category": "character-test-pack",
+      "formats": [
+        "GLB",
+        "VRM",
+        "FBX"
+      ],
+      "license": "CC0-1.0",
+      "source": "https://broadside2037.itch.io/free-3d-anime-characters",
+      "licenseEvidence": "Page states CC0 1.0; GLB pack 271 MB, VRM 285 MB; humanoid rig and 17 expressions.",
+      "status": "external",
+      "wardrobeUsable": false,
+      "notes": "Complete avatars for import/rendering tests; not modular clothing."
+    },
+    {
+      "id": "quaternius-universal-base",
+      "name": "Universal Base Characters",
+      "category": "body-bases",
+      "formats": [
+        "GLB",
+        "glTF",
+        "FBX",
+        "Blend"
+      ],
+      "license": "CC0-1.0",
+      "source": "https://quaternius.itch.io/universal-base-characters",
+      "status": "external",
+      "wardrobeUsable": false,
+      "notes": "Six humanoid bases and 20 hairstyles; stylized non-anime proportions. Standard archive listed at 122 MB."
+    },
+    {
+      "id": "quaternius-modular-fantasy-outfits",
+      "name": "Modular Character Outfits — Fantasy",
+      "category": "clothing",
+      "formats": [
+        "GLB",
+        "glTF",
+        "FBX",
+        "Blend"
+      ],
+      "license": "CC0-1.0",
+      "source": "https://quaternius.itch.io/modular-character-outfits-fantasy",
+      "status": "external",
+      "wardrobeUsable": true,
+      "notes": "12 outfits, 62 modular parts, 3 texture variants; designed for Quaternius base/fantasy-race proportions. Standard archive listed at 256 MB; evaluate fit before adoption."
+    },
+    {
+      "id": "vroid-cc0-samples",
+      "name": "VRoid Studio official CC0 sample models",
+      "category": "character-test-pack",
+      "formats": [
+        "VRM"
+      ],
+      "license": "CC0-1.0",
+      "source": "https://vroid.pixiv.help/hc/en-us/articles/4402614652569-Do-VRoid-Studio-s-sample-models-come-with-conditions-of-use",
+      "status": "external",
+      "wardrobeUsable": false,
+      "notes": "Only the samples explicitly identified as CC0 in the official documentation."
+    }
+  ]
+}
