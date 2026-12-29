@@ -9,7 +9,7 @@ const MAX_DECODED_TEXTURE_PIXELS: u64 = 12 * 1024 * 1024;
 const MAX_DECODED_TEXTURES: usize = 24;
 const MAX_RECOLOUR_REFERENCES_PER_MESH: usize = 4;
 
-fn best_models(package: &Package) -> Vec<Mesh> {
+fn best_model_groups(package: &Package) -> Vec<(u64, Vec<Mesh>)> {
     let mut best: HashMap<u64, (usize, Vec<Mesh>)> = HashMap::new();
 
     for resource in &package.resources {
@@ -29,9 +29,22 @@ fn best_models(package: &Package) -> Vec<Mesh> {
         }
     }
 
-    let mut models: Vec<(usize, Vec<Mesh>)> = best.into_values().collect();
-    models.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-    models.into_iter().flat_map(|(_, meshes)| meshes).collect()
+    let mut models: Vec<(u64, usize, Vec<Mesh>)> = best
+        .into_iter()
+        .map(|(instance, (score, meshes))| (instance, score, meshes))
+        .collect();
+    models.sort_by_key(|(instance, _, _)| *instance);
+    models
+        .into_iter()
+        .map(|(instance, _, meshes)| (instance, meshes))
+        .collect()
+}
+
+fn best_models(package: &Package) -> Vec<Mesh> {
+    best_model_groups(package)
+        .into_iter()
+        .flat_map(|(_, meshes)| meshes)
+        .collect()
 }
 
 fn add_decoded_texture(
@@ -159,26 +172,19 @@ pub fn inspect(input: &[u8]) -> Result<String, String> {
     serde_json::to_string(&report).map_err(|error| error.to_string())
 }
 
-pub fn convert(input: &[u8]) -> Result<Vec<u8>, String> {
-    if input.len() > MAX_INPUT_BYTES {
-        return Err("package_too_large".into());
-    }
-    let package = dbpf::read(input)?;
-    if package.sims2 || package.refpack_seen {
-        return Err("unsupported_game_version".into());
-    }
-
-    let meshes = best_models(&package);
+fn convert_model_group(
+    meshes: &[Mesh],
+    images: &HashMap<u64, Image>,
+    model_name: &str,
+) -> Result<Vec<u8>, String> {
     if meshes.is_empty() {
         return Err("no_mesh".into());
     }
-    let images = decoded_images(&package, &meshes);
-    let fallback = choose_fallback_texture(&images);
-
+    let fallback = choose_fallback_texture(images);
     let mut builder = glb::Builder::new();
     let mut materials: HashMap<(Option<u64>, Option<u64>), usize> = HashMap::new();
 
-    for mesh in &meshes {
+    for mesh in meshes {
         let diffuse = mesh
             .palette
             .iter()
@@ -232,9 +238,45 @@ pub fn convert(input: &[u8]) -> Result<Vec<u8>, String> {
         );
     }
 
-    let output = builder.finish("Pomodoro Pixel Life · sims-package2glb");
+    let output = builder.finish(model_name);
     if output.len() > 180 * 1024 * 1024 {
         return Err("converted_model_too_large".into());
     }
     Ok(output)
+}
+
+/// Converts each distinct MODL/MLOD instance into its own GLB.
+/// Meshes belonging to the same model remain together; separate model instances
+/// are never flattened into a single mixed asset.
+pub fn convert_assets(input: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+    if input.len() > MAX_INPUT_BYTES {
+        return Err("package_too_large".into());
+    }
+    let package = dbpf::read(input)?;
+    if package.sims2 || package.refpack_seen {
+        return Err("unsupported_game_version".into());
+    }
+
+    let groups = best_model_groups(&package);
+    if groups.is_empty() {
+        return Err("no_mesh".into());
+    }
+
+    let mut outputs = Vec::with_capacity(groups.len());
+    for (instance, meshes) in groups {
+        let images = decoded_images(&package, &meshes);
+        let name = format!("model_{instance:016X}");
+        let glb = convert_model_group(&meshes, &images, &name)?;
+        outputs.push((name, glb));
+    }
+    Ok(outputs)
+}
+
+/// Backwards-compatible single-GLB helper for Rust-side callers.
+pub fn convert(input: &[u8]) -> Result<Vec<u8>, String> {
+    let mut assets = convert_assets(input)?;
+    if assets.len() == 1 {
+        return Ok(assets.remove(0).1);
+    }
+    Err("multiple_models_use_convert_assets".into())
 }
