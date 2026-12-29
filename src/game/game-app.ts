@@ -444,16 +444,22 @@ export class GameApp{
 
  private findAvailableContainerSlot(
   parentId:string,parent:PlacedFurnitureRuntime,itemManifest:CcAssetManifest
- ):{slot:ResolvedContainerSlot;compatibility:SlotCompatibility}|null{
+ ):{slot:ResolvedContainerSlot|null;compatibility:SlotCompatibility|null;hasSlots:boolean}{
   const occupied=new Set((this.world.placedFurniture??[])
    .filter(item=>item.parentFurnitureId===parentId&&item.parentSlotResourceKey!==undefined&&item.parentSlotIndex!==undefined)
    .map(item=>item.parentSlotResourceKey+':'+item.parentSlotIndex));
-  for(const slot of getContainerSlots(parent.manifest)){
+  const slots=getContainerSlots(parent.manifest);
+  let lastFailure:SlotCompatibility|null=null;
+  let hasFreeSlot=false;
+  for(const slot of slots){
    if(occupied.has(slot.resourceKeyId+':'+slot.slotIndex))continue;
+   hasFreeSlot=true;
    const compatibility=getSlotCompatibility(slot,itemManifest);
-   if(compatibility.compatible)return {slot,compatibility};
+   if(compatibility.compatible)return {slot,compatibility,hasSlots:true};
+   lastFailure=compatibility;
   }
-  return null;
+  if(!hasFreeSlot&&slots.length>0)lastFailure={compatible:false,reason:'slot-size-too-small'};
+  return {slot:null,compatibility:lastFailure,hasSlots:slots.length>0};
  }
 
  private async placeCcAsset(assetId:string,name:string):Promise<void>{
@@ -466,11 +472,11 @@ export class GameApp{
    const anchor=getManifestAnchor(manifest);
    const selectedParentId=this.selectedPlacedFurnitureId;
    const parent=selectedParentId?this.placedFurniture.get(selectedParentId):undefined;
-   const resolvedSlot=selectedParentId&&parent
+   const slotSearch=selectedParentId&&parent
     ?this.findAvailableContainerSlot(selectedParentId,parent,manifest)
     :null;
-   const containerSlot=resolvedSlot?.slot??null;
-   const compatibility=resolvedSlot?.compatibility;
+   const containerSlot=slotSearch?.slot??null;
+   const compatibility=slotSearch?.compatibility;
    const index=this.placedFurniture.size;
    const gridSlot=clampFurniturePosition(-.95+(index%4)*.62,-.45+(Math.floor(index/4)%4)*.62);
    let x=gridSlot.x;
@@ -509,8 +515,17 @@ export class GameApp{
      (compatibility?.mode==='explicit-type'?' por compatibilidade de SlotTypeSet.':' por tamanho em um slot de decoração genérica.')+
      (compatibility?.forceFullFootprintChecks?' O conjunto original solicita validação completa de footprint; essa regra ainda está em implementação.':'')+
      ' O recipiente continua selecionado para adicionar outras decorações.');
+   }else if(parent&&slotSearch?.hasSlots){
+    const missingId=compatibility?.reason==='type-set-unresolved'
+      ?' O conjunto do objeto '+(compatibility.itemSlotTypeSet??'')+' não foi encontrado no pacote nem na tabela-base.'
+      :compatibility?.reason==='slot-type-unresolved'
+       ?' O conjunto do slot '+(compatibility.parentSlotTypeSet??'')+' ainda não foi resolvido.'
+       :compatibility?.reason==='type-set-mismatch'
+        ?' Os tipos do conjunto do objeto e do slot não têm correspondência.'
+        :' Nenhum slot livre satisfaz as regras atuais.';
+    this.say('Não foi possível confirmar um encaixe compatível em '+parent.name+'.'+missingId+' O objeto foi colocado separadamente, sem um encaixe presumido.');
    }else if(parent){
-    this.say('Não foi possível confirmar um slot livre compatível por SlotTypeSet em '+parent.name+'. O objeto foi colocado separadamente no cômodo, sem um encaixe presumido.');
+    this.say(parent.name+' não possui slots de superfície RSLT disponíveis neste pacote. O objeto foi colocado separadamente no cômodo.');
    }else{
     this.say(name+' foi colocado usando a categoria de posicionamento '+anchor+'.');
    }
