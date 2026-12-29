@@ -150,7 +150,9 @@ fn parse_footprint(data: &[u8]) -> Option<Footprints> {
         return None;
     }
     let mut at = 8usize;
-    let template_instance = u64::from_le_bytes(data.get(at..at + 8)?.try_into().ok()?); at += 8;
+    // FTPT template references use the same ITG TGI serialization as other
+    // Sims 4 resource references: swap the 32-bit instance halves back.
+    let template_instance = u64::from_le_bytes(data.get(at..at + 8)?.try_into().ok()?).rotate_left(32); at += 8;
     let template_type = u32_at(data, at)?; at += 4;
     let template_group = u32_at(data, at)?; at += 4;
     let mut result = Footprints::default();
