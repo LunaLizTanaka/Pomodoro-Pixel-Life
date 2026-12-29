@@ -486,10 +486,10 @@ export function getSlotCompatibility(
   itemManifest?: CcAssetManifest
 ): SlotCompatibility {
   const itemSize = getManifestSlotDecoSize(itemManifest);
-  if (itemSize <= 0) {
+  const itemInstance = getObjectSlotTypeSetInstance(itemManifest);
+  if (itemSize <= 0 && !itemInstance) {
     return { compatible: false, reason: 'item-not-surface-decor' };
   }
-  const itemInstance = getObjectSlotTypeSetInstance(itemManifest);
   const parentInstance = normalizedInstance(slot.slotTypeSet);
   const itemSet = resolveSlotTypeSet(itemInstance, itemManifest);
   const parentSet = slot.slotTypeSetResolved
@@ -525,7 +525,7 @@ export function getSlotCompatibility(
     : [];
   if (explicitMatches.length > 0) {
     const generic = explicitMatches.some(type => GENERIC_DECOR_SLOT_TYPES.has(type));
-    if (generic && slot.slotSize > 0 && slot.slotSize < itemSize) {
+    if (generic && (itemSize <= 0 || slot.slotSize <= 0 || slot.slotSize < itemSize)) {
       return {
         compatible: false,
         reason: 'slot-size-too-small',
