@@ -30,6 +30,7 @@ Na raiz do projeto, execute `npm install` e depois `npm run dev`.
 - Necessidades (fome, energia, higiene, diversão, socialização e conforto), habilidades, relógio, passagem de dias, pausa e velocidades 1×/2×/4×.
 - Atividades temporizadas: descansar, estudar programação, desenhar, preparar lanche, relaxar, conversar, tomar banho, cuidar de plantas e ouvir música.
 - Experiência de habilidade concedida ao concluir a atividade correspondente; jardinagem e música já possuem interações no cenário.
+- Biblioteca de CC experimental: importa `.package`/`.zip`, converte recursos suportados para GLB com WebAssembly, salva no IndexedDB e oferece prévia 3D. O fluxo foi testado localmente com seis pacotes reais; validação visual no navegador e integração ao cômodo ainda estão pendentes.
 
 ## Importar personagem do VRoid
 
@@ -46,6 +47,6 @@ Na raiz do projeto, execute `npm install` e depois `npm run dev`.
 - Ainda não há autonomia de NPCs, relacionamentos, economia, criador de roupas ou sincronização entre dispositivos.
 - Cenário usa materiais e geometrias provisórias; testes visuais em vários dispositivos permanecem pendentes.
 
-Arquivos importados permanecem no IndexedDB deste navegador. Nenhum .vroid ou .vrm é enviado automaticamente a servidores ou ao GitHub. Faça cópias de segurança dos projetos importantes separadamente.
+Arquivos importados permanecem no IndexedDB deste navegador. Nenhum `.package`, `.vroid`, `.vrm` ou GLB é enviado automaticamente a servidores ou ao GitHub. Faça cópias de segurança dos projetos importantes separadamente.
 
 Veja `docs/THIRD-PARTY-SYSTEMS.md` e `THIRD_PARTY_NOTICES.md` para as bibliotecas e licenças.
