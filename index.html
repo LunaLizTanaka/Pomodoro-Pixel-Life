@@ -10,7 +10,7 @@
 <header class="topbar">
  <div class="brand"><span class="brand-mark">✦</span><div><strong>Pomodoro Pixel Life</strong><small>simulação de vida · protótipo 0.1</small></div></div>
  <div class="world-clock"><span id="day-label">Dia 1</span><strong id="clock-label">08:00</strong></div>
- <div class="time-controls"><button id="pause-button" class="button button-soft">Pausar</button><button class="speed-button is-active" data-speed="1">1×</button><button class="speed-button" data-speed="2">2×</button><button class="speed-button" data-speed="4">4×</button></div>
+ <div class="time-controls"><button id="build-mode-toggle" class="button button-primary" type="button" aria-pressed="false">Construir</button><button id="pause-button" class="button button-soft">Pausar</button><button class="speed-button is-active" data-speed="1">1×</button><button class="speed-button" data-speed="2">2×</button><button class="speed-button" data-speed="4">4×</button></div>
 </header>
 <main class="layout">
 <section class="world-panel">
@@ -19,6 +19,7 @@
   <canvas id="world-canvas" aria-label="Cena 3D do cômodo inicial"></canvas>
   <div id="scene-loading" class="scene-loading">Preparando o ambiente 3D…</div>
   <div class="scene-pill"><span class="status-dot"></span> Mundo local</div>
+  <div id="furniture-delete-overlay" class="furniture-delete-overlay" aria-label="Ações dos móveis colocados"></div>
   <section id="object-menu" class="object-menu" role="dialog" aria-labelledby="object-menu-title" aria-describedby="object-menu-description" hidden>
    <button id="close-object-menu" class="object-menu-close" type="button" aria-label="Fechar menu">×</button>
    <span class="eyebrow">INTERAÇÕES DO OBJETO</span>
@@ -37,6 +38,8 @@
  <input id="vroid-input" class="visually-hidden" type="file" accept=".vroid,application/octet-stream"/><input id="vrm-input" class="visually-hidden" type="file" accept=".vrm,model/gltf-binary,application/octet-stream"/></div>
  <p class="helper-text">O .vroid é preservado como arquivo-fonte; o .vrm exportado pelo VRoid Studio é carregado no cenário. Os dois arquivos podem ser associados em etapas separadas.</p>
  <button id="save-character-button" class="button button-primary button-wide">Salvar / atualizar personagem</button></section>
+ <div id="build-mode-panel" class="build-mode-panel" aria-label="Ferramentas do modo construção">
+ <div class="build-mode-heading"><span class="eyebrow">MODO CONSTRUÇÃO</span><strong>Construir e decorar</strong><small>Importe, coloque, mova, gire e exclua móveis. Clique no × junto de um móvel para removê-lo imediatamente.</small></div>
  <section class="side-card cc-library-card"><div class="card-heading"><div><span class="eyebrow">CONTEÚDO PERSONALIZADO</span><h2>Biblioteca de CC</h2></div><span class="card-symbol">✧</span></div><label class="file-button cc-file-button" for="cc-files-input">＋ Importar .package / .zip</label><button id="cc-cancel-import" class="cc-cancel-button" type="button" hidden>Cancelar processamento</button><input id="cc-files-input" class="visually-hidden" type="file" accept=".package,.zip,application/zip,application/octet-stream" multiple/><p id="cc-import-status" class="helper-text">Leia pacotes do The Sims 4 neste navegador. Leia os pacotes localmente, inventarie os recursos e converta modelos compatíveis para GLB.</p><div id="cc-import-results" class="cc-import-results" aria-live="polite"></div><div class="cc-saved-section"><span class="eyebrow">MODELOS CONVERTIDOS</span><div id="cc-saved-assets" class="cc-import-results" aria-live="polite"></div></div></section>
  <section class="side-card room-furniture-card">
   <div class="card-heading"><div><span class="eyebrow">PERSONALIZAÇÃO DO AMBIENTE</span><h2>Móveis do cômodo</h2></div><span class="card-symbol">⌂</span></div>
@@ -73,6 +76,7 @@
    </div>
   </div>
  </section>
+ </div>
  <section class="side-card"><div class="card-heading"><div><span class="eyebrow">ESTADO ATUAL</span><h2>Necessidades</h2></div><span class="card-symbol">☼</span></div><div id="needs-list" class="meter-list"></div></section>
  <section class="side-card"><div class="card-heading"><div><span class="eyebrow">PROGRESSO</span><h2>Habilidades</h2></div><span class="card-symbol">✧</span></div><div id="skills-list" class="skills-list"></div></section>
  <section class="side-card interaction-card"><div class="card-heading"><div><span class="eyebrow">INTERAÇÕES</span><h2 id="interaction-title">Escolha um objeto</h2></div><span class="card-symbol">⌁</span></div><p id="interaction-description" class="helper-text">Clique na cama, mesa, cozinha, banheiro, sofá, planta ou celular para descobrir as atividades.</p><div id="interaction-actions" class="action-list"></div></section>
