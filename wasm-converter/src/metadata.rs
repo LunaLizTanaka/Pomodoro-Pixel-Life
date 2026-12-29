@@ -251,6 +251,7 @@ pub fn extract(package: &Package) -> Value {
     let placement_flags_high = first_catalog.and_then(|entry| entry["flagsHigh"].as_u64()).unwrap_or(0) as u32;
     let placement_flags_low = first_catalog.and_then(|entry| entry["flagsLow"].as_u64()).unwrap_or(0) as u32;
     let slot_deco_size = first_catalog.and_then(|entry| entry["slotDecoSize"].as_u64()).unwrap_or(0) as u8;
+    let catalog_records = catalog_entries.len();
     let anchor = if placement_flags_low & 0x0000_0008 != 0 {
         "ceiling"
     } else if placement_flags_low & (0x0000_0100 | 0x0000_0006) != 0 {
@@ -267,7 +268,7 @@ pub fn extract(package: &Package) -> Value {
         "placementFlagsLow": placement_flags_low,
         "slotDecoSize": slot_deco_size,
         "catalogEntries": catalog_entries,
-        "catalogRecordsParsed": catalog_entries.len(),
+        "catalogRecordsParsed": catalog_records,
         "footprint": placement,
         "routingFootprint": routing,
         "footprintTemplates": templates,

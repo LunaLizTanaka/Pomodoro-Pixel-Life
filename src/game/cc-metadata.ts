@@ -16,6 +16,11 @@ export interface CcAssetManifest {
   placementFlagsHigh?: number;
   placementFlagsLow?: number;
   catalogRecordsParsed?: number;
+  slotDecoSize?: number;
+  catalogEntries?: Array<{
+    instance: string; group: string; flagsHigh: number; flagsLow: number;
+    slotTypeSet: string; slotDecoSize: number;
+  }>;
   footprint?: CcFootprintPolygon[];
   routingFootprint?: CcFootprintPolygon[];
   footprintTemplates?: Array<{ instance: string; type: string; group: string }>;
@@ -35,6 +40,12 @@ export function normalizeCcAssetManifest(value: unknown): CcAssetManifest {
     ...(Number.isFinite(input.placementFlagsHigh) ? { placementFlagsHigh: input.placementFlagsHigh } : {}),
     ...(Number.isFinite(input.placementFlagsLow) ? { placementFlagsLow: input.placementFlagsLow } : {}),
     ...(Number.isFinite(input.catalogRecordsParsed) ? { catalogRecordsParsed: input.catalogRecordsParsed } : {}),
+    ...(Number.isFinite(input.slotDecoSize) ? { slotDecoSize: finiteCount(input.slotDecoSize) } : {}),
+    catalogEntries: Array.isArray(input.catalogEntries) ? input.catalogEntries.slice(0, 128).filter(entry =>
+      typeof entry?.instance === 'string' && typeof entry.group === 'string' &&
+      Number.isFinite(entry.flagsHigh) && Number.isFinite(entry.flagsLow) &&
+      typeof entry.slotTypeSet === 'string' && Number.isFinite(entry.slotDecoSize)
+    ) : [],
     footprint,
     routingFootprint,
     footprintTemplates: Array.isArray(input.footprintTemplates) ? input.footprintTemplates.slice(0, 16) : [],
