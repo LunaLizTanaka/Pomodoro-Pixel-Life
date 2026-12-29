@@ -721,7 +721,7 @@ export class GameApp{
    description.textContent='A atividade começará quando a personagem chegar ao ponto de interação.';
    return;
   }
-  if(!this.selected){title.textContent='Escolha um objeto';description.textContent='Clique na cama, escrivaninha, cozinha, sofá ou celular para descobrir o que fazer.';return;}
+  if(!this.selected){title.textContent='Escolha um objeto';description.textContent='Selecione um objeto interativo no cômodo para ver as atividades disponíveis.';return;}
   title.textContent=this.selected.title;description.textContent=this.selected.description;
   for(const id of this.selected.actions){
    const activity=ACTIVITIES[id];if(!activity)continue;
