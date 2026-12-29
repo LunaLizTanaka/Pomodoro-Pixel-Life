@@ -569,18 +569,13 @@ fn collect_slot_resources(package: &Package) -> Vec<Value> {
     resources
 }
 
-fn collect_slot_counts(package: &Package) -> Value {
-    let mut counts = [0u32; 5];
-    for resource in package.resources.iter().filter(|r| r.kind == TYPE_RSLT) {
-        let objects = context_objects(&resource.data);
-        let payloads: Vec<&[u8]> = if objects.is_empty() { vec![resource.data.as_slice()] } else { objects };
-        for payload in payloads {
-            if payload.get(0..4) != Some(b"RSLT") || u32_at(payload, 4) != Some(8) { continue; }
-            for index in 0..5 {
-                if let Some(value) = u32_at(payload, 8 + index * 4) {
-                    counts[index] = counts[index].saturating_add(value.min(4096));
-                }
-            }
+fn summarize_slot_resources(resources: &[Value]) -> Value {
+    let mut counts = [0u64; 5];
+    for resource in resources {
+        for (index, key) in ["routes", "containers", "effects", "inverseKinematicsTargets", "cones"].iter().enumerate() {
+            counts[index] = counts[index].saturating_add(
+                resource["data"][*key].as_array().map_or(0, |items| items.len() as u64)
+            );
         }
     }
     json!({
@@ -596,6 +591,8 @@ pub fn extract(package: &Package) -> Value {
     let (placement, routing, templates, footprint_resources) = collect_footprints(package);
     let catalog_entries = collect_catalog_flags(package);
     let object_definitions = collect_object_definitions(package);
+    let slot_resources = collect_slot_resources(package);
+    let slot_summary = summarize_slot_resources(&slot_resources);
     let first_catalog = catalog_entries.first();
     let placement_flags_high = first_catalog.and_then(|entry| entry["flagsHigh"].as_u64()).unwrap_or(0) as u32;
     let placement_flags_low = first_catalog.and_then(|entry| entry["flagsLow"].as_u64()).unwrap_or(0) as u32;
@@ -626,8 +623,8 @@ pub fn extract(package: &Package) -> Value {
         "routingFootprint": routing,
         "footprintTemplates": templates,
         "footprintResources": footprint_resources,
-        "slotResources": collect_slot_resources(package),
-        "slots": collect_slot_counts(package)
+        "slotResources": slot_resources,
+        "slots": slot_summary
     })
 }
 
