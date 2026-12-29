@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { scanDbpfPackage } from '../src/game/dbpf';
+import { scanCcFiles } from '../src/game/cc-library';
 
 function makePackage(options: { flags?: number; constantType?: number; type?: number } = {}): ArrayBuffer {
   const flags = options.flags ?? 0;
@@ -80,5 +81,56 @@ describe('DBPF package inventory', () => {
     const buffer = makePackage();
     new DataView(buffer).setUint32(4, 1, true);
     expect(() => scanDbpfPackage(buffer)).toThrow('versão 1');
+  });
+});
+
+function crc32ForTest(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makeStoredZip(name: string, payload: ArrayBuffer): ArrayBuffer {
+  const nameBytes = new TextEncoder().encode(name);
+  const data = new Uint8Array(payload);
+  const crc = crc32ForTest(data);
+  const local = new Uint8Array(30 + nameBytes.length + data.length);
+  const lv = new DataView(local.buffer);
+  lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true);
+  lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true);
+  lv.setUint32(22, data.length, true); lv.setUint16(26, nameBytes.length, true);
+  local.set(nameBytes, 30); local.set(data, 30 + nameBytes.length);
+  const central = new Uint8Array(46 + nameBytes.length);
+  const cv = new DataView(central.buffer);
+  cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+  cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true);
+  cv.setUint32(24, data.length, true); cv.setUint16(28, nameBytes.length, true);
+  central.set(nameBytes, 46);
+  const end = new Uint8Array(22); const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, 1, true); ev.setUint16(10, 1, true);
+  ev.setUint32(12, central.length, true); ev.setUint32(16, local.length, true);
+  const joined = new Uint8Array(local.length + central.length + end.length);
+  joined.set(local, 0); joined.set(central, local.length); joined.set(end, local.length + central.length);
+  return joined.buffer;
+}
+
+describe('ZIP package inventory', () => {
+  it('reads a stored .package entry without extracting it to disk', async () => {
+    const archive = makeStoredZip('Furniture/fixture.package', makePackage());
+    const file = new File([archive], 'fixture.zip', { type: 'application/zip' });
+    const result = await scanCcFiles([file]);
+    expect(result.errors).toHaveLength(0);
+    expect(result.summaries).toHaveLength(1);
+    expect(result.summaries[0].fileName).toBe('Furniture/fixture.package');
+    expect(result.summaries[0].meshResourceCount).toBe(1);
+  });
+  it('reports invalid ZIP files instead of treating them as packages', async () => {
+    const file = new File([new Uint8Array([1, 2, 3])], 'broken.zip');
+    const result = await scanCcFiles([file]);
+    expect(result.summaries).toHaveLength(0);
+    expect(result.errors[0].fileName).toBe('broken.zip');
   });
 });
