@@ -326,6 +326,7 @@ export class GameApp{
    const note=document.createElement('small');note.className='helper-text';
    note.textContent='Nenhum móvel personalizado colocado. Converta um pacote e use “Colocar no cômodo”.';list.append(note);
   }
+  this.el<HTMLDivElement>('furniture-delete-overlay').replaceChildren();
   this.furnitureDeleteButtons.clear();
   for(const placement of placements){
    const card=document.createElement('article');
