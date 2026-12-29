@@ -7,7 +7,7 @@ type CcWorkerRequest =
 type CcWorkerResponse =
   | { type: 'progress'; fileName: string; index: number; total: number }
   | { type: 'complete'; result: Awaited<ReturnType<typeof scanCcFiles>> }
-  | { type: 'converted'; sourceId: string; fileName: string; packageName: string; assets: Array<{ name: string; glb: ArrayBuffer }> }
+  | { type: 'converted'; sourceId: string; fileName: string; packageName: string; assets: Array<{ name: string; glb: ArrayBuffer; manifest: string }> }
   | { type: 'conversion-failure'; sourceId: string; message: string }
   | { type: 'failure'; message: string };
 
@@ -20,6 +20,9 @@ interface CcWorkerScope {
 interface SimsConverterModule {
   default: () => Promise<unknown>;
   convert_package_assets: (input: Uint8Array) => Array<{ name: string; glb: Uint8Array }>;
+  convert_package_assets_with_metadata?: (input: Uint8Array) => Array<{
+    name: string; glb: Uint8Array; manifest?: string
+  }>;
 }
 
 interface PackageSource {
@@ -85,14 +88,20 @@ workerScope.addEventListener('message', event => {
     try {
       const bytes = await readCcPackageBytes(source.file, source.entryIndex);
       const converter = await loadConverter();
-      const converted = converter.convert_package_assets(new Uint8Array(bytes));
+      const converted = converter.convert_package_assets_with_metadata
+        ? converter.convert_package_assets_with_metadata(new Uint8Array(bytes))
+        : converter.convert_package_assets(new Uint8Array(bytes));
       const assets = converted.map(asset => {
         const bytesView = asset.glb;
         const glb = bytesView.buffer.slice(
           bytesView.byteOffset,
           bytesView.byteOffset + bytesView.byteLength
         ) as ArrayBuffer;
-        return { name: asset.name, glb };
+        return {
+          name: asset.name,
+          glb,
+          manifest: typeof asset.manifest === 'string' ? asset.manifest : '{}'
+        };
       });
       if (assets.length === 0) throw new Error('no_mesh');
       workerScope.postMessage({
