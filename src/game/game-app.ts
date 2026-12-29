@@ -42,6 +42,7 @@ export class GameApp{
  private ticking=false;
  private dragStart:{x:number;y:number}|null=null;
  private buildMode=false;
+ private buildModeWasPaused=false;
  private furnitureDeleteButtons=new Map<string,HTMLButtonElement>();
 
  constructor(){
@@ -69,10 +70,9 @@ export class GameApp{
  }
 
  async initialize():Promise<void>{
+  // Remote GLBs are enhancements, never a prerequisite for showing the local room.
+  void this.loadOptionalFurnitureAssets();
   try{
-   const loadedFurniture=await loadFurnitureAssets(this.scene);
-   this.furniture=new Map(loadedFurniture.map(item=>[item.id,item]));
-   this.targets=[];this.scene.traverse(object=>{if(object.userData.interaction)this.targets.push(object);});
    await database.open();this.persistenceReady=true;
    const storedWorld=await database.world.get('main');
    this.world=storedWorld
@@ -96,6 +96,34 @@ export class GameApp{
    this.el('save-status-text').textContent='Armazenamento local indisponível';
   }
   this.timer=window.setInterval(()=>void this.tick(),1000);
+ }
+
+ private async loadOptionalFurnitureAssets():Promise<void>{
+  try{
+   const loaded=await loadFurnitureAssets(this.scene);
+   for(const runtime of loaded){
+    if((this.world.hiddenDefaultFurniture??[]).includes(runtime.id)){
+     this.scene.remove(runtime.root);
+     runtime.mixer.stopAllAction();
+     runtime.root.traverse(object=>{
+      if(!(object instanceof THREE.Mesh))return;
+      object.geometry.dispose();
+      for(const material of (Array.isArray(object.material)?object.material:[object.material])){
+       for(const value of Object.values(material))if(value instanceof THREE.Texture)value.dispose();
+       material.dispose();
+      }
+     });
+     continue;
+    }
+    this.furniture.set(runtime.id,runtime);
+   }
+   if(this.disposed)return;
+   this.refreshTargets();
+   this.drawRoomFurniture();
+  }catch(error){
+   // Procedural furniture remains in place if a remote model fails.
+   console.warn('Os móveis 3D opcionais não foram carregados; mantendo o ambiente local.',error);
+  }
  }
 
  private el<T extends HTMLElement>(id:string):T{
@@ -479,12 +507,23 @@ export class GameApp{
  }
 
  private toggleBuildMode():void{
-  this.buildMode=!this.buildMode;
+  if(this.buildMode){
+   this.buildMode=false;
+   this.world={...this.world,paused:this.buildModeWasPaused,updatedAt:Date.now()};
+  }else{
+   this.buildModeWasPaused=this.world.paused;
+   this.buildMode=true;
+   this.world={...this.world,paused:true,updatedAt:Date.now()};
+  }
   document.body.classList.toggle('is-build-mode',this.buildMode);
   const button=this.el<HTMLButtonElement>('build-mode-toggle');
   button.setAttribute('aria-pressed',String(this.buildMode));
   button.textContent=this.buildMode?'Sair da construção':'Construir';
-  this.drawRoomFurniture();this.updateFurnitureDeleteButtons();
+  this.syncTimeControls();
+  this.drawActions();
+  this.drawRoomFurniture();
+  this.updateFurnitureDeleteButtons();
+  void this.saveWorld();
  }
 
  private updateFurnitureDeleteButtons():void{
