@@ -185,22 +185,34 @@ fn parse_footprint(data: &[u8]) -> Option<Footprints> {
     Some(result)
 }
 
-fn collect_footprints(package: &Package) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
+fn collect_footprints(package: &Package) -> (Vec<Value>, Vec<Value>, Vec<Value>, Vec<Value>) {
     let mut placement = Vec::new();
     let mut routing = Vec::new();
     let mut templates = Vec::new();
+    let mut resources = Vec::new();
     for resource in package.resources.iter().filter(|r| r.kind == TYPE_FTPT) {
         let objects = context_objects(&resource.data);
         let payloads: Vec<&[u8]> = if objects.is_empty() { vec![resource.data.as_slice()] } else { objects };
         for payload in payloads {
             if let Some(parsed) = parse_footprint(payload) {
+                let resource_key = json!({
+                    "instance": format!("{:016X}", resource.instance),
+                    "type": format!("{:08X}", resource.kind),
+                    "group": format!("{:08X}", resource.group)
+                });
+                resources.push(json!({
+                    "resourceKey": resource_key,
+                    "placement": parsed.placement,
+                    "routing": parsed.routing,
+                    "templateKey": parsed.template_key
+                }));
+                if let Some(template) = parsed.template_key.clone() { templates.push(template); }
                 placement.extend(parsed.placement);
                 routing.extend(parsed.routing);
-                if let Some(template) = parsed.template_key { templates.push(template); }
             }
         }
     }
-    (placement, routing, templates)
+    (placement, routing, templates, resources)
 }
 
 fn collect_catalog_flags(package: &Package) -> Vec<Value> {
@@ -372,7 +384,7 @@ fn collect_slot_counts(package: &Package) -> Value {
 }
 
 pub fn extract(package: &Package) -> Value {
-    let (placement, routing, templates) = collect_footprints(package);
+    let (placement, routing, templates, footprint_resources) = collect_footprints(package);
     let catalog_entries = collect_catalog_flags(package);
     let object_definitions = collect_object_definitions(package);
     let first_catalog = catalog_entries.first();
@@ -401,6 +413,7 @@ pub fn extract(package: &Package) -> Value {
         "footprint": placement,
         "routingFootprint": routing,
         "footprintTemplates": templates,
+        "footprintResources": footprint_resources,
         "slots": collect_slot_counts(package)
     })
 }
