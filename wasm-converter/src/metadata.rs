@@ -50,12 +50,20 @@ fn context_objects(data: &[u8]) -> Vec<&[u8]> {
     result
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct CatalogPlacement {
+    object_version: u32,
     flags_high: u32,
     flags_low: u32,
     slot_type_set: u64,
     slot_deco_size: u8,
+    catalog_group: u64,
+    state_usage: u8,
+    swatch_colors: Vec<u32>,
+    fence_height: u32,
+    is_stackable: bool,
+    can_item_depreciate: bool,
+    fallback_object_key: Option<Value>,
 }
 
 fn u64_at(data: &[u8], at: usize) -> Option<u64> {
@@ -108,8 +116,45 @@ fn parse_catalog_flags(data: &[u8]) -> Option<CatalogPlacement> {
     let high = u32_at(data, at)?; at += 4;
     let low = u32_at(data, at)?; at += 4;
     let slot_type_set = u64_at(data, at)?; at += 8;
-    let slot_deco_size = u8_at(data, at)?;
-    Some(CatalogPlacement { flags_high: high, flags_low: low, slot_type_set, slot_deco_size })
+    let slot_deco_size = u8_at(data, at)?; at += 1;
+    let catalog_group = u64_at(data, at)?; at += 8;
+    let state_usage = u8_at(data, at)?; at += 1;
+    let swatch_count = u8_at(data, at)? as usize; at += 1;
+    if swatch_count > 128 { return None; }
+    let mut swatch_colors = Vec::with_capacity(swatch_count);
+    for _ in 0..swatch_count {
+        swatch_colors.push(u32_at(data, at)?);
+        at += 4;
+    }
+    let fence_height = u32_at(data, at)?; at += 4;
+    let is_stackable = u8_at(data, at)? != 0; at += 1;
+    let can_item_depreciate = u8_at(data, at)? != 0; at += 1;
+    let fallback_object_key = if object_version >= 0x19 {
+        let instance = u64_at(data, at)?.rotate_left(32); at += 8;
+        let type_id = u32_at(data, at)?; at += 4;
+        let group = u32_at(data, at)?;
+        Some(json!({
+            "instance": format!("{instance:016X}"),
+            "type": format!("{type_id:08X}"),
+            "group": format!("{group:08X}")
+        }))
+    } else {
+        None
+    };
+    Some(CatalogPlacement {
+        object_version,
+        flags_high: high,
+        flags_low: low,
+        slot_type_set,
+        slot_deco_size,
+        catalog_group,
+        state_usage,
+        swatch_colors,
+        fence_height,
+        is_stackable,
+        can_item_depreciate,
+        fallback_object_key
+    })
 }
 
 #[derive(Default)]
@@ -227,8 +272,16 @@ fn collect_catalog_flags(package: &Package) -> Vec<Value> {
                 "group": format!("{:08X}", resource.group),
                 "flagsHigh": parsed.flags_high,
                 "flagsLow": parsed.flags_low,
+                "objectVersion": parsed.object_version,
                 "slotTypeSet": format!("{:016X}", parsed.slot_type_set),
-                "slotDecoSize": parsed.slot_deco_size
+                "slotDecoSize": parsed.slot_deco_size,
+                "catalogGroup": format!("{:016X}", parsed.catalog_group),
+                "stateUsage": parsed.state_usage,
+                "swatchColors": parsed.swatch_colors,
+                "fenceHeight": parsed.fence_height,
+                "isStackable": parsed.is_stackable,
+                "canItemDepreciate": parsed.can_item_depreciate,
+                "fallbackObjectKey": parsed.fallback_object_key
             }));
         }
     }
