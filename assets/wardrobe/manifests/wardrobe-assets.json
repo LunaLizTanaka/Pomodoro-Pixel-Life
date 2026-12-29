@@ -1,5 +1,7 @@
 {
   "schemaVersion": 1,
-  "note": "Legacy candidates cleared. New original anime/VTuber 3D models must be individually reviewed and approved before download or installation.",
+  "artStyle": "pixel-art",
+  "assetType": "2d-sprites",
+  "note": "3D character assets and research have been removed. This manifest is reserved for approved pixel-art assets.",
   "assets": []
 }
