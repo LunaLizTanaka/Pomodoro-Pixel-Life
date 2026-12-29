@@ -75,3 +75,5 @@
 .room-furniture-scale{display:grid;grid-template-columns:minmax(0,1fr) 42px;align-items:center;gap:8px}
 .room-furniture-scale input{width:100%;accent-color:#b77f91}
 .room-furniture-scale small{text-align:right;font-variant-numeric:tabular-nums}
+
+.cc-delete-button{justify-self:start;min-height:31px;padding:6px 9px;border:1px solid #e4bfc2;border-radius:8px;color:#9b4f5c;background:#fff5f4;font-size:10px;font-weight:700}.cc-delete-button:hover:not(:disabled){border-color:#c98c95;background:#fbe9e8}.cc-delete-button:disabled{cursor:wait;opacity:.65}
