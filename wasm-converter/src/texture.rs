@@ -504,6 +504,7 @@ pub fn thumbnail(image: &Image, size: u32) -> Image {
         width: size,
         height: size,
         pixels,
+        bc5_normal: image.bc5_normal,
     }
 }
 
