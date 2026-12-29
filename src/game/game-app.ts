@@ -489,11 +489,11 @@ export class GameApp{
    const loaded=await this.loadPlacedFurnitureRuntime(placement);
    if(!loaded){this.say('Este modelo não está mais na Biblioteca de CC. Importe ou converta o pacote novamente.',true);return;}
    this.world={...this.world,placedFurniture:[...(this.world.placedFurniture??[]),placement],updatedAt:Date.now()};
-   this.selectedPlacedFurnitureId=placement.id;
+   this.selectedPlacedFurnitureId=containerSlot&&selectedParentId?selectedParentId:placement.id;
    this.refreshTargets();this.drawRoomFurniture();this.drawActions();
    await this.saveWorld();
    if(containerSlot&&parent){
-    this.say(name+' foi encaixado em '+parent.name+' usando um slot de superfície compatível por tamanho.');
+    this.say(name+' foi encaixado em '+parent.name+' usando um slot de superfície compatível por tamanho. O recipiente continua selecionado para adicionar outras decorações.');
    }else if(parent&&getManifestSlotDecoSize(manifest)>0){
     this.say('Não encontrei um slot livre de tamanho compatível em '+parent.name+'. O item foi colocado no cômodo.');
    }else{
@@ -531,9 +531,11 @@ export class GameApp{
    const parentPlacement=placement.parentFurnitureId
     ?placements.find(item=>item.id===placement.parentFurnitureId)
     :undefined;
+   const surfaceSlots=runtime?getContainerSlots(runtime.manifest).length:0;
    detail.textContent=runtime
     ?(parentPlacement?'Encaixado em '+parentPlacement.name+' · slot '+((placement.parentSlotIndex??0)+1)
-      :'Colocação: '+anchor+' · x '+placement.x.toFixed(2)+' · z '+placement.z.toFixed(2))
+      :'Colocação: '+anchor+' · x '+placement.x.toFixed(2)+' · z '+placement.z.toFixed(2)+
+       (surfaceSlots?' · '+surfaceSlots+' slot(s) de superfície':''))
     :'Modelo não disponível na biblioteca local.';
    const select=document.createElement('button');select.type='button';select.className='room-furniture-select';
    select.textContent=placement.id===this.selectedPlacedFurnitureId?'Selecionado':'Editar móvel';
