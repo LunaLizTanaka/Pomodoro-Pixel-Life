@@ -103,7 +103,12 @@ export interface ResolvedContainerSlot {
   slotNameHash: number;
   slotSize: number;
   slotTypeSet: string;
+  slotTypeSetName?: string;
+  slotTypeNames: string[];
+  slotTypeSetResolved: boolean;
   slotDirectionLocked: boolean;
+  clientOnlyParenting: boolean;
+  forceFullFootprintChecks: boolean;
   position: [number, number, number];
   rotationRows: number[];
 }
@@ -341,6 +346,7 @@ export function getContainerSlots(manifest?: CcAssetManifest): ResolvedContainer
     if (!resource) continue;
     const resourceKeyId = [key.type, key.group, key.instance].map(value => value.toUpperCase()).join(':');
     resource.data.containers.forEach((slot, slotIndex) => {
+      const resolvedSet = resolveSlotTypeSet(slot.slotTypeSet, manifest);
       if (!slot.position.every(Number.isFinite) || !slot.rotationRows.every(Number.isFinite)) return;
       result.push({
         resourceKey: key,
@@ -349,7 +355,12 @@ export function getContainerSlots(manifest?: CcAssetManifest): ResolvedContainer
         slotNameHash: slot.slotNameHash,
         slotSize: slot.slotSize,
         slotTypeSet: slot.slotTypeSet,
+        ...(resolvedSet ? { slotTypeSetName: resolvedSet.name } : {}),
+        slotTypeNames: resolvedSet?.slotTypes ?? [],
+        slotTypeSetResolved: !!resolvedSet,
         slotDirectionLocked: slot.slotDirectionLocked,
+        clientOnlyParenting: resolvedSet?.clientOnlyParenting ?? false,
+        forceFullFootprintChecks: resolvedSet?.forceFullFootprintChecks ?? false,
         position: [slot.position[0], slot.position[1], slot.position[2]],
         rotationRows: [...slot.rotationRows]
       });
@@ -481,7 +492,14 @@ export function getSlotCompatibility(
   const itemInstance = getObjectSlotTypeSetInstance(itemManifest);
   const parentInstance = normalizedInstance(slot.slotTypeSet);
   const itemSet = resolveSlotTypeSet(itemInstance, itemManifest);
-  const parentSet = resolveSlotTypeSet(parentInstance, undefined);
+  const parentSet = slot.slotTypeSetResolved
+    ? {
+      name: slot.slotTypeSetName ?? parentInstance,
+      slotTypes: slot.slotTypeNames,
+      clientOnlyParenting: slot.clientOnlyParenting,
+      forceFullFootprintChecks: slot.forceFullFootprintChecks
+    }
+    : resolveSlotTypeSet(parentInstance, undefined);
   if (!parentSet) {
     return {
       compatible: false,
