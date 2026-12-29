@@ -118,7 +118,7 @@ fn decoded_images(package: &Package, meshes: &[Mesh]) -> HashMap<ResourceKey, Im
             add_decoded_texture(
                 &mut images,
                 &mut total_pixels,
-                resource.instance,
+                ResourceKey { instance: resource.instance, type_id: resource.kind, group: resource.group },
                 &resource.data,
             );
             if images.len() >= MAX_DECODED_TEXTURES
@@ -185,7 +185,7 @@ fn convert_model_group(
     }
     let fallback = choose_fallback_texture(images);
     let mut builder = glb::Builder::new();
-    let mut materials: HashMap<(Option<u64>, Option<u64>), usize> = HashMap::new();
+    let mut materials: HashMap<(Option<ResourceKey>, Option<ResourceKey>), usize> = HashMap::new();
 
     for mesh in meshes {
         let diffuse = mesh
@@ -206,7 +206,7 @@ fn convert_model_group(
                 let base = diffuse.and_then(|id| {
                     let image = images.get(&id)?;
                     let png = texture::to_png(image, texture::is_cutout(image)).ok()?;
-                    Some((builder.add_texture(&format!("d{id:016X}"), &png), texture::is_cutout(image)))
+                    Some((builder.add_texture(&format!("d{:08X}_{:08X}_{:016X}", id.type_id, id.group, id.instance), &png), texture::is_cutout(image)))
                 });
                 let normal_index = normal.and_then(|id| {
                     let image = images.get(&id)?;
@@ -215,7 +215,7 @@ fn convert_model_group(
                     }
                     let converted = texture::normal_map_to_rgb(image);
                     let png = texture::to_png(&converted, false).ok()?;
-                    Some(builder.add_texture(&format!("n{id:016X}"), &png))
+                    Some(builder.add_texture(&format!("n{:08X}_{:08X}_{:016X}", id.type_id, id.group, id.instance), &png))
                 });
                 let name = diffuse
                     .map(|id| format!("mat_{:08X}_{:08X}_{:016X}", id.type_id, id.group, id.instance))
