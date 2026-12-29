@@ -25,6 +25,19 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22.12.0'
+      - name: Set up Rust for WebAssembly
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          target: wasm32-unknown-unknown
+      - name: Install wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: 'latest'
+      - name: Test Sims CC converter core
+        run: cargo test --manifest-path wasm-converter/Cargo.toml
+      - name: Build Sims CC converter for browser
+        working-directory: wasm-converter
+        run: wasm-pack build --release --target web --out-dir ../public/wasm --out-name sims_converter
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Build and run checks
