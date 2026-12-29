@@ -569,12 +569,15 @@ pub fn extract(package: &Package) -> Value {
     let placement_flags_low = first_catalog.and_then(|entry| entry["flagsLow"].as_u64()).unwrap_or(0) as u32;
     let slot_deco_size = first_catalog.and_then(|entry| entry["slotDecoSize"].as_u64()).unwrap_or(0) as u8;
     let catalog_records = catalog_entries.len();
+    // COBJ PlacementFlagsLow: 0x08 is ceiling attachment, 0x02/0x06
+    // are fixed/variable-height wall attachments. 0x100 only controls
+    // visibility when walls are down; it does not mean wall placement.
+    // SlotDecoSize describes what kind of container slot this item fits,
+    // not the item's own default anchor, so it is kept as separate metadata.
     let anchor = if placement_flags_low & 0x0000_0008 != 0 {
         "ceiling"
-    } else if placement_flags_low & (0x0000_0100 | 0x0000_0006) != 0 {
+    } else if placement_flags_low & 0x0000_0006 != 0 {
         "wall"
-    } else if slot_deco_size > 0 {
-        "surface"
     } else {
         "floor"
     };
@@ -695,13 +698,15 @@ mod tests {
     #[test]
     fn placement_flags_choose_wall_and_ceiling_anchors() {
         let metadata = |flags| {
-            let anchor = if flags & 0x8 != 0 { "ceiling" }
-                else if flags & (0x100 | 0x6) != 0 { "wall" } else { "floor" };
-            anchor
+            if flags & 0x8 != 0 { "ceiling" }
+            else if flags & 0x6 != 0 { "wall" }
+            else { "floor" }
         };
-        assert_eq!(metadata(0x100), "wall");
-        assert_eq!(metadata(0x6), "wall");
+        assert_eq!(metadata(0x100), "floor"); // walls-down visibility only
+        assert_eq!(metadata(0x2), "wall"); // fixed-height attachment
+        assert_eq!(metadata(0x6), "wall"); // variable-height attachment
         assert_eq!(metadata(0x8), "ceiling");
+        assert_eq!(metadata(0x10), "floor"); // SlotDecoSize is not anchor type
         assert_eq!(metadata(0), "floor");
     }
 }
