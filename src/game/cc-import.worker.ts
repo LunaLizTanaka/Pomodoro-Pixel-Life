@@ -25,6 +25,12 @@ interface SimsConverterModule {
   }>;
 }
 
+interface ConvertedCcAsset {
+  name: string;
+  glb: Uint8Array;
+  manifest?: string;
+}
+
 interface PackageSource {
   file: File;
   entryIndex?: number;
@@ -88,7 +94,7 @@ workerScope.addEventListener('message', event => {
     try {
       const bytes = await readCcPackageBytes(source.file, source.entryIndex);
       const converter = await loadConverter();
-      const converted = converter.convert_package_assets_with_metadata
+      const converted: ConvertedCcAsset[] = converter.convert_package_assets_with_metadata
         ? converter.convert_package_assets_with_metadata(new Uint8Array(bytes))
         : converter.convert_package_assets(new Uint8Array(bytes));
       const assets = converted.map(asset => {

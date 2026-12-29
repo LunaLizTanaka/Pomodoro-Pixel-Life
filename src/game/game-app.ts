@@ -460,7 +460,7 @@ export class GameApp{
   const selectedRuntime=current?this.placedFurniture.get(current.id):undefined;
   anchorSelect.value=current?(current.anchor??selectedRuntime?.manifest.anchor??'floor'):'floor';
   const selectedAnchor=anchorSelect.value as FurnitureAnchor;
-  const height=current?(Number.isFinite(current.y)?current.y:defaultAnchorHeight(selectedAnchor)):0;
+  const height=current?(Number.isFinite(current.y)?(current.y as number):defaultAnchorHeight(selectedAnchor)):0;
   heightInput.value=String(height);heightValue.textContent=height.toFixed(2);
   const scale=current?.scale??1;
   scaleInput.value=String(scale);scaleValue.textContent=Math.round(scale*100)+'%';
