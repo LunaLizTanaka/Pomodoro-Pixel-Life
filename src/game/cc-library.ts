@@ -336,6 +336,14 @@ function appendDownloadButton(container: HTMLElement, asset: CcLibraryAssetRecor
 function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): void {
   const card = document.createElement('article');
   card.className = 'cc-result-item cc-saved-asset';
+  const layout = document.createElement('div'); layout.className = 'cc-asset-layout';
+  const thumbnail = document.createElement('img'); thumbnail.className = 'cc-asset-thumbnail';
+  thumbnail.alt = 'Imagem de ' + record.name; thumbnail.loading = 'lazy';
+  thumbnail.src = '';
+  void import('./cc-preview').then(module => module.createCcThumbnail(record.glb))
+    .then(src => { if (card.isConnected) thumbnail.src = src; })
+    .catch(() => { thumbnail.alt = 'Prévia indisponível'; });
+  const content = document.createElement('div'); content.className = 'cc-asset-content';
   const title = document.createElement('strong');
   title.textContent = record.name;
   const detail = document.createElement('small');
@@ -344,7 +352,7 @@ function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): vo
   const preview = document.createElement('button');
   preview.type = 'button';
   preview.className = 'cc-preview-button';
-  preview.textContent = 'Prévia 3D';
+  preview.textContent = 'Expandir modelo 3D';
   preview.addEventListener('click', () => {
     preview.disabled = true;
     void import('./cc-preview')
@@ -409,9 +417,10 @@ function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): vo
       remove.textContent = 'Excluir da biblioteca';
     });
   });
-  card.append(title, detail, preview, place);
-  appendDownloadButton(card, record);
-  card.append(remove);
+  content.append(title, detail, preview, place);
+  appendDownloadButton(content, record);
+  content.append(remove);
+  layout.append(thumbnail, content); card.append(layout);
   target.append(card);
 }
 
