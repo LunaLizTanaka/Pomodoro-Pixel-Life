@@ -13,6 +13,12 @@ export interface CcScanResult {
   errors: Array<{ fileName: string; message: string }>;
 }
 
+export interface CcScanProgress {
+  fileName: string;
+  index: number;
+  total: number;
+}
+
 function u16(view: DataView, offset: number): number {
   if (offset < 0 || offset + 2 > view.byteLength) throw new Error('Estrutura ZIP truncada.');
   return view.getUint16(offset, true);
@@ -135,11 +141,16 @@ async function readZipPackages(file: File): Promise<Array<{ name: string; data: 
 }
 
 /** Inventories standalone .package files and package entries inside .zip files. */
-export async function scanCcFiles(files: FileList | File[]): Promise<CcScanResult> {
+export async function scanCcFiles(
+  files: FileList | File[],
+  onProgress: (progress: CcScanProgress) => void = () => undefined
+): Promise<CcScanResult> {
   const summaries: DbpfPackageSummary[] = [];
   const errors: Array<{ fileName: string; message: string }> = [];
 
-  for (const file of Array.from(files)) {
+  const fileList = Array.from(files);
+  for (const [fileIndex, file] of fileList.entries()) {
+    onProgress({ fileName: file.name, index: fileIndex + 1, total: fileList.length });
     try {
       if (file.size > MAX_ARCHIVE_BYTES) throw new Error('Arquivo maior que o limite de 100 MB.');
       const lower = file.name.toLowerCase();
@@ -167,59 +178,121 @@ export async function scanCcFiles(files: FileList | File[]): Promise<CcScanResul
   return { summaries, errors };
 }
 
+type CcWorkerResponse =
+  | { type: 'progress'; fileName: string; index: number; total: number }
+  | { type: 'complete'; result: CcScanResult }
+  | { type: 'failure'; message: string };
+
 export function initializeCcLibrary(): void {
   const input = document.getElementById('cc-files-input');
   const status = document.getElementById('cc-import-status');
   const results = document.getElementById('cc-import-results');
-  if (!(input instanceof HTMLInputElement) || !status || !results) return;
+  const cancel = document.getElementById('cc-cancel-import');
+  if (!(input instanceof HTMLInputElement) || !status || !results || !(cancel instanceof HTMLButtonElement)) return;
 
-  input.addEventListener('change', async () => {
+  let activeWorker: Worker | null = null;
+  const resetControls = (): void => {
+    input.disabled = false;
+    cancel.hidden = true;
+    cancel.disabled = false;
+  };
+
+  cancel.addEventListener('click', () => {
+    if (!activeWorker) return;
+    activeWorker.terminate();
+    activeWorker = null;
+    resetControls();
+    input.value = '';
+    status.textContent = 'Importação cancelada. Os arquivos originais não foram alterados.';
+  });
+
+  input.addEventListener('change', () => {
     const files = input.files;
     if (!files?.length) return;
+
+    activeWorker?.terminate();
     input.disabled = true;
-    status.textContent = 'Lendo arquivos e verificando os índices DBPF…';
+    cancel.hidden = false;
+    cancel.disabled = false;
+    status.textContent = 'Iniciando processamento isolado…';
     results.replaceChildren();
 
     try {
-      const result = await scanCcFiles(files);
-      const summary = document.createElement('p');
-      summary.className = 'cc-result-summary';
-      summary.textContent = result.summaries.length + ' pacote(s) lido(s) · ' +
-        result.summaries.reduce((sum, item) => sum + item.meshResourceCount, 0) + ' recursos de modelo · ' +
-        result.summaries.reduce((sum, item) => sum + item.textureResourceCount, 0) + ' texturas.';
-      results.append(summary);
+      const worker = new Worker(new URL('./cc-import.worker.ts', import.meta.url), {
+        type: 'module',
+        name: 'pomodoro-cc-import'
+      });
+      activeWorker = worker;
 
-      for (const item of result.summaries) {
-        const card = document.createElement('article');
-        card.className = 'cc-result-item';
-        const title = document.createElement('strong');
-        title.textContent = item.fileName;
-        const detail = document.createElement('small');
-        detail.textContent = 'DBPF ' + item.formatVersion + ' · ' + item.resourceCount + ' recursos · ' +
-          item.meshResourceCount + ' MODL/MLOD · ' + item.textureResourceCount + ' IMG';
-        card.append(title, detail);
-        results.append(card);
-      }
+      worker.addEventListener('message', (event: MessageEvent<CcWorkerResponse>) => {
+        const message = event.data;
+        if (message.type === 'progress') {
+          status.textContent = 'Lendo ' + message.fileName + ' (' + message.index + '/' + message.total + ')…';
+          return;
+        }
 
-      for (const error of result.errors) {
-        const card = document.createElement('article');
-        card.className = 'cc-result-item cc-result-error';
-        const title = document.createElement('strong');
-        title.textContent = error.fileName;
-        const detail = document.createElement('small');
-        detail.textContent = error.message;
-        card.append(title, detail);
-        results.append(card);
-      }
+        worker.terminate();
+        if (activeWorker === worker) activeWorker = null;
+        resetControls();
+        input.value = '';
 
-      status.textContent = result.summaries.length
-        ? 'Inventário concluído. Os arquivos originais não foram enviados nem salvos.'
-        : 'Nenhum pacote pôde ser lido. Veja os erros abaixo.';
+        if (message.type === 'failure') {
+          status.textContent = message.message;
+          return;
+        }
+
+        const result = message.result;
+        const summary = document.createElement('p');
+        summary.className = 'cc-result-summary';
+        summary.textContent = result.summaries.length + ' pacote(s) lido(s) · ' +
+          result.summaries.reduce((sum, item) => sum + item.meshResourceCount, 0) + ' recursos MODL/MLOD · ' +
+          result.summaries.reduce((sum, item) => sum + item.textureResourceCount, 0) + ' recursos IMG.';
+        results.append(summary);
+
+        for (const item of result.summaries) {
+          const card = document.createElement('article');
+          card.className = 'cc-result-item';
+          const title = document.createElement('strong');
+          title.textContent = item.fileName;
+          const detail = document.createElement('small');
+          detail.textContent = 'DBPF ' + item.formatVersion + ' · ' + item.resourceCount + ' recursos · ' +
+            item.meshResourceCount + ' MODL/MLOD · ' + item.textureResourceCount + ' IMG';
+          card.append(title, detail);
+          results.append(card);
+        }
+
+        for (const error of result.errors) {
+          const card = document.createElement('article');
+          card.className = 'cc-result-item cc-result-error';
+          const title = document.createElement('strong');
+          title.textContent = error.fileName;
+          const detail = document.createElement('small');
+          detail.textContent = error.message;
+          card.append(title, detail);
+          results.append(card);
+        }
+
+        status.textContent = result.summaries.length
+          ? 'Inventário concluído. O processamento ocorreu em segundo plano; nenhum arquivo foi enviado ou salvo.'
+          : 'Nenhum pacote pôde ser lido. Veja os erros abaixo.';
+      });
+
+      worker.addEventListener('error', (event: ErrorEvent) => {
+        worker.terminate();
+        if (activeWorker === worker) activeWorker = null;
+        resetControls();
+        input.value = '';
+        status.textContent = 'Falha no processamento isolado: ' + (event.message || 'erro desconhecido do Worker.');
+      });
+
+      worker.postMessage({ files: Array.from(files) });
     } catch (error) {
-      status.textContent = error instanceof Error ? error.message : 'Falha ao processar os arquivos.';
-    } finally {
-      input.disabled = false;
-      input.value = '';
+      activeWorker?.terminate();
+      activeWorker = null;
+      resetControls();
+      status.textContent = error instanceof Error
+        ? 'Não foi possível iniciar o Worker de importação: ' + error.message
+        : 'Não foi possível iniciar o processamento em segundo plano.';
     }
   });
 }
