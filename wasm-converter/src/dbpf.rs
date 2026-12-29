@@ -13,11 +13,16 @@ pub const TYPE_DIR: u32 = 0xE86B1EEF;
 pub const TYPE_GMDC: u32 = 0xAC4F8687;
 pub const TYPE_TXTR: u32 = 0x1C4A276C;
 pub const TYPE_MATD: u32 = 0x49596978;
+pub const TYPE_COBJ: u32 = 0x319E4F1D;
+pub const TYPE_FTPT: u32 = 0xD382BF57;
+pub const TYPE_RSLT: u32 = 0xD3044521;
+pub const TYPE_STBL: u32 = 0x220557DA;
 
 const COMP_NONE: u16 = 0x0000;
 const COMP_ZLIB: u16 = 0x5A42;
-const COMP_REFPACK: u16 = 0xFFFF;
+const COMP_INTERNAL: u16 = 0xFFFF;
 const COMP_STREAM: u16 = 0xFFFE;
+const COMP_DELETED: u16 = 0xFFE0;
 
 const HEADER_SIZE: usize = 96;
 const MAX_RESOURCE_COUNT: usize = 200_000;
@@ -202,14 +207,29 @@ pub fn read(blob: &[u8]) -> Result<Package, String> {
             .ok_or_else(|| "bad_resource_range".to_string())?;
         let raw = blob.get(offset..resource_end).ok_or_else(|| "bad_resource_range".to_string())?;
 
+        // DBPF delta packages can retain tombstones in the index. They are not
+        // live resources and must not make an otherwise valid package fail.
+        if compression == COMP_DELETED {
+            continue;
+        }
+
         let data = match compression {
             COMP_NONE => raw.to_vec(),
             COMP_ZLIB => inflate_zlib(raw, plain_size)?,
-            COMP_REFPACK | COMP_STREAM => {
-                // RefPack is identified but not decoded by this Sims 4 converter.
+            COMP_INTERNAL if kind == TYPE_STBL => {
+                // 0xFFFF is the DBPF internal-compression marker. STBL is not
+                // needed to reconstruct the mesh, so preserve it as opaque data.
+                // Do not mistake a Sims 4 string table for a Sims 3 RefPack file.
+                raw.to_vec()
+            }
+            COMP_INTERNAL => {
+                // The converter does not decode this compression variant for
+                // geometry/material resources yet. Keep the game-detection
+                // guard so we never feed compressed bytes to the RCOL parser.
                 refpack_seen = true;
                 raw.to_vec()
             }
+            COMP_STREAM => raw.to_vec(),
             _ => return Err("unsupported_compression".into()),
         };
 
@@ -299,6 +319,25 @@ mod tests {
         bytes[44..48].copy_from_slice(&4u32.to_le_bytes());
         bytes.truncate(104);
         assert_eq!(read(&bytes).unwrap_err(), "bad_index");
+    }
+
+    #[test]
+    fn internal_string_table_compression_does_not_misidentify_sims4_as_sims3() {
+        let mut bytes = one_resource_package();
+        // Convert the sole resource to STBL with DBPF's internal-compression marker.
+        bytes[104..108].copy_from_slice(&TYPE_STBL.to_le_bytes());
+        bytes[132..134].copy_from_slice(&COMP_INTERNAL.to_le_bytes());
+        let package = read(&bytes).expect("opaque STBL should be retained");
+        assert_eq!(package.game(), "Sims 4");
+        assert_eq!(package.resources.len(), 1);
+    }
+
+    #[test]
+    fn deleted_index_entries_are_ignored() {
+        let mut bytes = one_resource_package();
+        bytes[132..134].copy_from_slice(&COMP_DELETED.to_le_bytes());
+        let package = read(&bytes).expect("deleted entry should be skipped");
+        assert!(package.resources.is_empty());
     }
 
     #[test]
