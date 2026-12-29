@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Catalog entries only. No binary model files are installed yet.",
+  "note": "Anime-oriented candidates only. No binary model files are installed; candidates remain external pending user approval.",
   "assets": [
     {
       "id": "broadside-50-anime",
@@ -19,38 +19,6 @@
       "notes": "Complete avatars for import/rendering tests; not modular clothing."
     },
     {
-      "id": "quaternius-universal-base",
-      "name": "Universal Base Characters",
-      "category": "body-bases",
-      "formats": [
-        "GLB",
-        "glTF",
-        "FBX",
-        "Blend"
-      ],
-      "license": "CC0-1.0",
-      "source": "https://quaternius.itch.io/universal-base-characters",
-      "status": "external",
-      "wardrobeUsable": false,
-      "notes": "Six humanoid bases and 20 hairstyles; stylized non-anime proportions. Standard archive listed at 122 MB."
-    },
-    {
-      "id": "quaternius-modular-fantasy-outfits",
-      "name": "Modular Character Outfits — Fantasy",
-      "category": "clothing",
-      "formats": [
-        "GLB",
-        "glTF",
-        "FBX",
-        "Blend"
-      ],
-      "license": "CC0-1.0",
-      "source": "https://quaternius.itch.io/modular-character-outfits-fantasy",
-      "status": "external",
-      "wardrobeUsable": true,
-      "notes": "12 outfits, 62 modular parts, 3 texture variants; designed for Quaternius base/fantasy-race proportions. Standard archive listed at 256 MB; evaluate fit before adoption."
-    },
-    {
       "id": "vroid-cc0-samples",
       "name": "VRoid Studio official CC0 sample models",
       "category": "character-test-pack",
@@ -62,6 +30,64 @@
       "status": "external",
       "wardrobeUsable": false,
       "notes": "Only the samples explicitly identified as CC0 in the official documentation."
+    },
+    {
+      "id": "broadside-wolf-anime-pack",
+      "name": "Broadside — Wolf/Werewolf Anime Pack (16)",
+      "category": "character-candidates",
+      "formats": [
+        "VRM",
+        "GLB",
+        "FBX"
+      ],
+      "license": "CC0-1.0",
+      "source": "https://broadside2037.itch.io/free-vrchat-avatars-wolf",
+      "status": "pending-user-approval",
+      "wardrobeUsable": false,
+      "notes": "Anime humanoid characters with wolf traits; complete avatars, not modular clothing."
+    },
+    {
+      "id": "broadside-cyberpunk-anime-pack",
+      "name": "Broadside — Cyberpunk Anime Pack (16)",
+      "category": "character-candidates",
+      "formats": [
+        "VRM",
+        "GLB",
+        "FBX"
+      ],
+      "license": "CC0-1.0",
+      "source": "https://broadside2037.itch.io/free-vrchat-avatars-cyberpunk",
+      "status": "pending-user-approval",
+      "wardrobeUsable": false,
+      "notes": "Anime humanoid characters; complete avatars, not modular clothing."
+    },
+    {
+      "id": "broadside-pink-hair-anime-pack",
+      "name": "Broadside — Pink Hair Anime Pack (17)",
+      "category": "character-candidates",
+      "formats": [
+        "VRM",
+        "GLB",
+        "FBX"
+      ],
+      "license": "CC0-1.0",
+      "source": "https://broadside2037.itch.io/free-vrchat-avatars-pink-hair",
+      "status": "pending-user-approval",
+      "wardrobeUsable": false,
+      "notes": "Pink-haired anime characters; complete avatars, not modular clothing."
+    },
+    {
+      "id": "blender-chan",
+      "name": "Blender-chan — Amarillo",
+      "category": "character-candidates",
+      "formats": [
+        "BLEND"
+      ],
+      "license": "CC0 (as listed; verify original source)",
+      "source": "https://getassetpack.com/asset/blender-chan",
+      "status": "pending-user-approval",
+      "wardrobeUsable": false,
+      "notes": "Anime-style Blender character with rig and facial shape keys; confirm source terms before adoption."
     }
   ]
 }
