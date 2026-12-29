@@ -48,8 +48,11 @@ export interface CcAssetManifest {
   catalogRecordsParsed?: number;
   slotDecoSize?: number;
   catalogEntries?: Array<{
-    instance: string; group: string; flagsHigh: number; flagsLow: number;
-    slotTypeSet: string; slotDecoSize: number;
+    instance: string; group: string; objectVersion?: number;
+    flagsHigh: number; flagsLow: number; slotTypeSet: string; slotDecoSize: number;
+    catalogGroup?: string; stateUsage?: number; swatchColors?: number[];
+    fenceHeight?: number; isStackable?: boolean; canItemDepreciate?: boolean;
+    fallbackObjectKey?: CcResourceKey | null;
   }>;
   footprint?: CcFootprintPolygon[];
   routingFootprint?: CcFootprintPolygon[];
@@ -76,7 +79,11 @@ export function normalizeCcAssetManifest(value: unknown): CcAssetManifest {
     catalogEntries: Array.isArray(input.catalogEntries) ? input.catalogEntries.slice(0, 128).filter(entry =>
       typeof entry?.instance === 'string' && typeof entry.group === 'string' &&
       Number.isFinite(entry.flagsHigh) && Number.isFinite(entry.flagsLow) &&
-      typeof entry.slotTypeSet === 'string' && Number.isFinite(entry.slotDecoSize)
+      typeof entry.slotTypeSet === 'string' && Number.isFinite(entry.slotDecoSize) &&
+      (entry.swatchColors === undefined || (Array.isArray(entry.swatchColors) &&
+        entry.swatchColors.length <= 128 && entry.swatchColors.every(Number.isFinite))) &&
+      (entry.fallbackObjectKey === undefined || entry.fallbackObjectKey === null ||
+        isValidResourceKey(entry.fallbackObjectKey))
     ) : [],
     footprint,
     routingFootprint,
