@@ -36,3 +36,7 @@
 .cc-result-item small{color:#947e85;font-size:9px;line-height:1.45}
 .cc-result-error{border-color:#e7b7b7;background:#fff6f5}
 .cc-result-error strong{color:#a14f59}
+
+.cc-cancel-button{width:100%;min-height:34px;margin:0 0 8px;padding:7px 10px;border:1px solid #e2c4cb;border-radius:8px;color:#8a606e;background:#fff;font-size:10px;font-weight:600}
+.cc-cancel-button[hidden]{display:none}
+.cc-cancel-button:hover{border-color:#c58f9f;background:#fcebed}
