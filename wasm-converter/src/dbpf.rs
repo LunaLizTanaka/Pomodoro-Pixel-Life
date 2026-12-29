@@ -1,34 +1,29 @@
-//! The DBPF container, in both the versions the Sims games ship.
+//! The DBPF container reader used by the browser-side Sims CC converter.
 //!
-//! A package is a header, a pile of resource bytes, and an index at the end
-//! saying where each resource lives. The Sims 3 and The Sims 4 use version 2 of
-//! the format and differ only in which compressor they reach for: zlib for
-//! Sims 4, EA's own RefPack for Sims 3. A header flag also lets the index hoist
-//! fields shared by every entry out of the entries themselves.
-//!
-//! The Sims 2 uses version 1, which keeps its index at a fixed place, has no
-//! such flag, and says nothing about compression in the entries: a separate
-//! `DIR` resource lists the keys that are compressed.
+//! The resource index is validated before any resource bytes are copied or
+//! decompressed. The browser converter intentionally supports DBPF v2 only;
+//! DBPF v1 (The Sims 2) is rejected explicitly.
 
-use std::io::Read;
+use std::io::{Read, Take};
 
 pub const TYPE_IMG: u32 = 0x00B2D882;
 pub const TYPE_MODL: u32 = 0x01661233;
 pub const TYPE_MLOD: u32 = 0x01D10F34;
-
-/// The Sims 2 directory of compressed resources.
 pub const TYPE_DIR: u32 = 0xE86B1EEF;
-/// The Sims 2 geometry container.
 pub const TYPE_GMDC: u32 = 0xAC4F8687;
-/// The Sims 2 texture container, holding a `cImageData` object.
 pub const TYPE_TXTR: u32 = 0x1C4A276C;
-/// The Sims 2 material definition, which names the textures it uses.
 pub const TYPE_MATD: u32 = 0x49596978;
 
 const COMP_NONE: u16 = 0x0000;
 const COMP_ZLIB: u16 = 0x5A42;
 const COMP_REFPACK: u16 = 0xFFFF;
 const COMP_STREAM: u16 = 0xFFFE;
+
+const HEADER_SIZE: usize = 96;
+const MAX_RESOURCE_COUNT: usize = 200_000;
+const MAX_INDEX_SIZE: usize = 32 * 1024 * 1024;
+const MAX_RESOURCE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_TOTAL_RESOURCE_BYTES: usize = 160 * 1024 * 1024;
 
 pub struct Resource {
     pub kind: u32,
@@ -39,119 +34,194 @@ pub struct Resource {
 
 pub struct Package {
     pub resources: Vec<Resource>,
-    /// Sims 3 packages compress with RefPack, Sims 4 with zlib. Nothing in the
-    /// header names the game, so the compressor is the usable tell.
+    /// Set when an entry advertises RefPack, which is used by Sims 3.
     pub refpack_seen: bool,
-    /// Container version 1, which only The Sims 2 uses.
+    /// DBPF v1 (Sims 2) is rejected by this browser converter.
     pub sims2: bool,
 }
 
 impl Package {
     pub fn game(&self) -> &'static str {
-        match (self.sims2, self.refpack_seen) {
-            (true, _) => "Sims 2",
-            (false, true) => "Sims 3",
-            (false, false) => "Sims 4",
+        if self.sims2 {
+            "Sims 2"
+        } else if self.refpack_seen {
+            "Sims 3"
+        } else {
+            "Sims 4"
         }
     }
 
-    /// Every texture resource, whichever of the two containers a game uses:
-    /// the Sims 3/4 image type, or the Sims 2 texture type.
     pub fn textures(&self) -> impl Iterator<Item = &Resource> {
         self.resources
             .iter()
-            .filter(|r| r.kind == TYPE_IMG || r.kind == TYPE_TXTR)
+            .filter(|resource| resource.kind == TYPE_IMG || resource.kind == TYPE_TXTR)
     }
 }
 
-fn u16_at(data: &[u8], at: usize) -> u16 {
-    u16::from_le_bytes([data[at], data[at + 1]])
+fn slice_at(data: &[u8], at: usize, length: usize) -> Result<&[u8], String> {
+    let end = at.checked_add(length).ok_or_else(|| "bad_index".to_string())?;
+    data.get(at..end).ok_or_else(|| "bad_index".to_string())
 }
 
-fn u32_at(data: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
+fn u16_at(data: &[u8], at: usize) -> Result<u16, String> {
+    let bytes = slice_at(data, at, 2)?;
+    Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
 }
 
-fn u64_at(data: &[u8], at: usize) -> u64 {
-    let mut buf = [0u8; 8];
-    buf.copy_from_slice(&data[at..at + 8]);
-    u64::from_le_bytes(buf)
+fn u32_at(data: &[u8], at: usize) -> Result<u32, String> {
+    let bytes = slice_at(data, at, 4)?;
+    Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
 }
 
+fn u64_at(data: &[u8], at: usize) -> Result<u64, String> {
+    let bytes = slice_at(data, at, 8)?;
+    let mut value = [0u8; 8];
+    value.copy_from_slice(bytes);
+    Ok(u64::from_le_bytes(value))
+}
+
+fn next_index_u32(index: &[u8], cursor: &mut usize) -> Result<u32, String> {
+    let value = u32_at(index, *cursor)?;
+    *cursor = cursor.checked_add(4).ok_or_else(|| "bad_index".to_string())?;
+    Ok(value)
+}
+
+fn index_field(
+    index: &[u8],
+    cursor: &mut usize,
+    constant: Option<u32>,
+) -> Result<u32, String> {
+    match constant {
+        Some(value) => Ok(value),
+        None => next_index_u32(index, cursor),
+    }
+}
+
+fn inflate_zlib(raw: &[u8], expected_size: usize) -> Result<Vec<u8>, String> {
+    if expected_size == 0 || expected_size > MAX_RESOURCE_BYTES {
+        return Err("resource_decompressed_size_limit".into());
+    }
+
+    let limit = u64::try_from(expected_size)
+        .map_err(|_| "resource_decompressed_size_limit".to_string())?
+        .checked_add(1)
+        .ok_or_else(|| "resource_decompressed_size_limit".to_string())?;
+
+    let decoder = flate2::read::ZlibDecoder::new(raw).take(limit);
+    let mut output = Vec::with_capacity(expected_size.min(4 * 1024 * 1024));
+    read_bounded(decoder, &mut output)?;
+    if output.len() != expected_size {
+        return Err("resource_decompressed_size_mismatch".into());
+    }
+    Ok(output)
+}
+
+fn read_bounded<R: Read>(mut reader: R, output: &mut Vec<u8>) -> Result<(), String> {
+    reader.read_to_end(output).map_err(|_| "resource_decompression_failed".to_string())?;
+    Ok(())
+}
+
+/// Read one DBPF v2 Sims 3/4 package and validate every index/data boundary.
 pub fn read(blob: &[u8]) -> Result<Package, String> {
-    if blob.len() < 96 || &blob[..4] != b"DBPF" {
+    if blob.len() < HEADER_SIZE || blob.get(..4) != Some(b"DBPF") {
         return Err("not_dbpf".into());
     }
-    // Version 1 is The Sims 2, a different container with its own index and its
-    // own way of saying what is compressed.
-    if u32_at(blob, 4) == 1 {
-        return read_v1(blob);
+
+    let major = u32_at(blob, 4)?;
+    if major == 1 {
+        return Err("unsupported_dbpf_v1".into());
+    }
+    if major != 2 {
+        return Err("unsupported_dbpf_version".into());
     }
 
-    let entry_count = u32_at(blob, 36) as usize;
-    let index_size = u32_at(blob, 44) as usize;
-    let mut index_offset = u64_at(blob, 64) as usize;
-    if index_offset == 0 {
-        index_offset = u32_at(blob, 40) as usize;
+    let entry_count = usize::try_from(u32_at(blob, 36)?)
+        .map_err(|_| "bad_entry_count".to_string())?;
+    if entry_count > MAX_RESOURCE_COUNT {
+        return Err("too_many_resources".into());
     }
-    if index_offset + index_size > blob.len() || index_size < 4 {
+
+    let index_size = usize::try_from(u32_at(blob, 44)?)
+        .map_err(|_| "bad_index".to_string())?;
+    if index_size < 4 || index_size > MAX_INDEX_SIZE {
         return Err("bad_index".into());
     }
 
-    let index = &blob[index_offset..index_offset + index_size];
-    let flags = u32_at(index, 0);
-    let mut at = 4usize;
+    let header_index_offset = u64_at(blob, 64)?;
+    let index_offset = if header_index_offset == 0 {
+        usize::try_from(u32_at(blob, 40)?).map_err(|_| "bad_index".to_string())?
+    } else {
+        usize::try_from(header_index_offset).map_err(|_| "bad_index".to_string())?
+    };
+    let index_end = index_offset
+        .checked_add(index_size)
+        .ok_or_else(|| "bad_index".to_string())?;
+    let index = blob.get(index_offset..index_end).ok_or_else(|| "bad_index".to_string())?;
 
-    // A field flagged constant is stored once, right after the flags, and then
-    // omitted from every entry -- so entries are shorter than the usual 32 bytes.
-    let mut constant = [None::<u32>; 3];
-    for (bit, slot) in [(0x1u32, 0usize), (0x2, 1), (0x4, 2)] {
+    let flags = u32_at(index, 0)?;
+    let mut cursor = 4usize;
+    let mut constants = [None::<u32>; 3];
+
+    for (bit, slot) in [(0x1u32, 0usize), (0x2u32, 1usize), (0x4u32, 2usize)] {
         if flags & bit != 0 {
-            constant[slot] = Some(u32_at(index, at));
-            at += 4;
+            constants[slot] = Some(next_index_u32(index, &mut cursor)?);
         }
     }
 
     let mut resources = Vec::with_capacity(entry_count);
     let mut refpack_seen = false;
+    let mut total_resource_bytes = 0usize;
 
     for _ in 0..entry_count {
-        let field = |slot: Option<usize>, at: &mut usize| -> u32 {
-            match slot.and_then(|s| constant[s]) {
-                Some(value) => value,
-                None => {
-                    let value = u32_at(index, *at);
-                    *at += 4;
-                    value
-                }
+        let kind = index_field(index, &mut cursor, constants[0])?;
+        let group = index_field(index, &mut cursor, constants[1])?;
+        let instance_high = index_field(index, &mut cursor, constants[2])?;
+        let instance_low = next_index_u32(index, &mut cursor)?;
+
+        // The data portion of each DBPF v2 index entry is 16 bytes:
+        // offset, stored size, unpacked size, compression marker and reserved.
+        let offset = usize::try_from(next_index_u32(index, &mut cursor)?)
+            .map_err(|_| "bad_resource_range".to_string())?;
+        let size_field = next_index_u32(index, &mut cursor)?;
+        let plain_size = usize::try_from(next_index_u32(index, &mut cursor)?)
+            .map_err(|_| "bad_resource_size".to_string())?;
+        let compression = u16_at(index, cursor)?;
+        let _reserved = u16_at(index, cursor.checked_add(2).ok_or_else(|| "bad_index".to_string())?)?;
+        cursor = cursor.checked_add(4).ok_or_else(|| "bad_index".to_string())?;
+
+        let stored_size = usize::try_from(size_field & 0x7FFF_FFFF)
+            .map_err(|_| "bad_resource_size".to_string())?;
+        if stored_size > MAX_RESOURCE_BYTES {
+            return Err("resource_stored_size_limit".into());
+        }
+
+        let resource_end = offset
+            .checked_add(stored_size)
+            .ok_or_else(|| "bad_resource_range".to_string())?;
+        let raw = blob.get(offset..resource_end).ok_or_else(|| "bad_resource_range".to_string())?;
+
+        let data = match compression {
+            COMP_NONE => raw.to_vec(),
+            COMP_ZLIB => inflate_zlib(raw, plain_size)?,
+            COMP_REFPACK | COMP_STREAM => {
+                // RefPack is identified but not decoded by this Sims 4 converter.
+                refpack_seen = true;
+                raw.to_vec()
             }
+            _ => return Err("unsupported_compression".into()),
         };
-        let kind = field(Some(0), &mut at);
-        let group = field(Some(1), &mut at);
-        let inst_hi = field(Some(2), &mut at);
-        let inst_lo = field(None, &mut at);
 
-        let offset = u32_at(index, at) as usize;
-        let size_field = u32_at(index, at + 4);
-        let plain_size = u32_at(index, at + 8) as usize;
-        at += 12;
-        let compression = u16_at(index, at);
-        at += 4;
-
-        let size = (size_field & 0x7FFF_FFFF) as usize;
-        if offset + size > blob.len() {
-            continue;
-        }
-        let raw = &blob[offset..offset + size];
-        if compression == COMP_REFPACK || compression == COMP_STREAM {
-            refpack_seen = true;
+        total_resource_bytes = total_resource_bytes
+            .checked_add(data.len())
+            .ok_or_else(|| "resource_memory_limit".to_string())?;
+        if total_resource_bytes > MAX_TOTAL_RESOURCE_BYTES {
+            return Err("resource_memory_limit".into());
         }
 
-        let data = decompress(raw, compression, plain_size).unwrap_or_else(|_| raw.to_vec());
         resources.push(Resource {
             kind,
             group,
-            instance: ((inst_hi as u64) << 32) | inst_lo as u64,
+            instance: ((instance_high as u64) << 32) | instance_low as u64,
             data,
         });
     }
@@ -163,190 +233,77 @@ pub fn read(blob: &[u8]) -> Result<Package, String> {
     })
 }
 
-/// The Sims 2 container.
-///
-/// The index sits at a fixed place in the header and its entries are 20 or 24
-/// bytes depending on the index version. Nothing in an entry says whether the
-/// resource is compressed: that lives in a separate `DIR` resource listing the
-/// keys that are, along with their plain size. A compressed resource then opens
-/// with its own compressed length before the RefPack stream proper.
-fn read_v1(blob: &[u8]) -> Result<Package, String> {
-    let entry_count = u32_at(blob, 36) as usize;
-    let index_offset = u32_at(blob, 40) as usize;
-    let index_size = u32_at(blob, 44) as usize;
-    let index_version = u32_at(blob, 60);
-    let stride = if index_version == 2 { 24 } else { 20 };
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    if index_offset + index_size > blob.len() || entry_count * stride > index_size + stride {
-        return Err("bad_index".into());
+    fn one_resource_package() -> Vec<u8> {
+        let mut bytes = vec![0u8; 136];
+        bytes[0..4].copy_from_slice(b"DBPF");
+        bytes[4..8].copy_from_slice(&2u32.to_le_bytes());
+        bytes[8..12].copy_from_slice(&1u32.to_le_bytes());
+        bytes[36..40].copy_from_slice(&1u32.to_le_bytes());
+        bytes[44..48].copy_from_slice(&36u32.to_le_bytes());
+        bytes[64..72].copy_from_slice(&100u64.to_le_bytes());
+        bytes[96..100].copy_from_slice(&[1, 2, 3, 4]);
+
+        // One non-compressed MLOD resource at offset 96, indexed at offset 100.
+        bytes[100..104].copy_from_slice(&0u32.to_le_bytes());
+        bytes[104..108].copy_from_slice(&TYPE_MLOD.to_le_bytes());
+        bytes[108..112].copy_from_slice(&0u32.to_le_bytes());
+        bytes[112..116].copy_from_slice(&0u32.to_le_bytes());
+        bytes[116..120].copy_from_slice(&0x12345678u32.to_le_bytes());
+        bytes[120..124].copy_from_slice(&96u32.to_le_bytes());
+        bytes[124..128].copy_from_slice(&4u32.to_le_bytes());
+        bytes[128..132].copy_from_slice(&4u32.to_le_bytes());
+        bytes[132..134].copy_from_slice(&COMP_NONE.to_le_bytes());
+        bytes
     }
 
-    let mut entries = Vec::with_capacity(entry_count);
-    for i in 0..entry_count {
-        let at = index_offset + i * stride;
-        if at + stride > blob.len() {
-            break;
-        }
-        let kind = u32_at(blob, at);
-        let group = u32_at(blob, at + 4);
-        let instance = u32_at(blob, at + 8);
-        let instance_hi = if stride == 24 {
-            u32_at(blob, at + 12)
-        } else {
-            0
-        };
-        let offset = u32_at(blob, at + stride - 8) as usize;
-        let size = u32_at(blob, at + stride - 4) as usize;
-        entries.push((kind, group, instance, instance_hi, offset, size));
+    #[test]
+    fn reads_a_valid_dbpf_v2_resource() {
+        let package = read(&one_resource_package()).expect("valid DBPF v2");
+        assert_eq!(package.game(), "Sims 4");
+        assert_eq!(package.resources.len(), 1);
+        assert_eq!(package.resources[0].kind, TYPE_MLOD);
+        assert_eq!(package.resources[0].data, vec![1, 2, 3, 4]);
     }
 
-    // The directory of compressed resources, keyed the same way as the index.
-    let mut compressed: Vec<(u32, u32, u32, u32, usize)> = Vec::new();
-    for &(kind, _, _, _, offset, size) in &entries {
-        if kind != TYPE_DIR || offset + size > blob.len() {
-            continue;
-        }
-        let record = if stride == 24 { 20 } else { 16 };
-        let table = &blob[offset..offset + size];
-        for chunk in table.chunks_exact(record) {
-            let hi = if record == 20 { u32_at(chunk, 12) } else { 0 };
-            compressed.push((
-                u32_at(chunk, 0),
-                u32_at(chunk, 4),
-                u32_at(chunk, 8),
-                hi,
-                u32_at(chunk, record - 4) as usize,
-            ));
-        }
+    #[test]
+    fn rejects_dbpf_v1_without_entering_legacy_parser() {
+        let mut bytes = one_resource_package();
+        bytes[4..8].copy_from_slice(&1u32.to_le_bytes());
+        assert_eq!(read(&bytes).unwrap_err(), "unsupported_dbpf_v1");
     }
 
-    let mut resources = Vec::with_capacity(entries.len());
-    for (kind, group, instance, instance_hi, offset, size) in entries {
-        if offset + size > blob.len() {
-            continue;
-        }
-        let raw = &blob[offset..offset + size];
-        let plain = compressed
-            .iter()
-            .find(|(t, g, i, h, _)| {
-                *t == kind && *g == group && *i == instance && *h == instance_hi
-            })
-            .map(|(_, _, _, _, plain)| *plain);
-
-        let data = match plain {
-            // Four bytes of compressed length, then the RefPack stream.
-            Some(plain) if raw.len() > 4 => refpack(&raw[4..], plain),
-            _ => raw.to_vec(),
-        };
-        resources.push(Resource {
-            kind,
-            group,
-            instance: ((instance_hi as u64) << 32) | instance as u64,
-            data,
-        });
+    #[test]
+    fn rejects_resource_ranges_outside_the_package() {
+        let mut bytes = one_resource_package();
+        bytes[120..124].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(read(&bytes).unwrap_err(), "bad_resource_range");
     }
 
-    Ok(Package {
-        resources,
-        refpack_seen: false,
-        sims2: true,
-    })
-}
-
-fn decompress(raw: &[u8], compression: u16, plain_size: usize) -> Result<Vec<u8>, String> {
-    match compression {
-        COMP_NONE => Ok(raw.to_vec()),
-        COMP_ZLIB => inflate(raw),
-        COMP_REFPACK | COMP_STREAM => Ok(refpack(raw, plain_size)),
-        // Unknown marker: zlib is the likelier of the two, RefPack the fallback.
-        _ => inflate(raw).or_else(|_| Ok(refpack(raw, plain_size))),
+    #[test]
+    fn rejects_unreasonable_resource_counts_before_allocating() {
+        let mut bytes = one_resource_package();
+        bytes[36..40].copy_from_slice(&((MAX_RESOURCE_COUNT + 1) as u32).to_le_bytes());
+        assert_eq!(read(&bytes).unwrap_err(), "too_many_resources");
     }
-}
 
-fn inflate(raw: &[u8]) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
-    flate2::read::ZlibDecoder::new(raw)
-        .read_to_end(&mut out)
-        .map_err(|e| e.to_string())?;
-    Ok(out)
-}
-
-/// RefPack (a.k.a. QFS), EA's LZ77 variant, used by every compressed Sims 3
-/// resource. Control bytes encode a run of literals followed by a back
-/// reference; the top bits of the first byte select which of four shapes it is.
-fn refpack(data: &[u8], expected: usize) -> Vec<u8> {
-    if data.len() < 2 {
-        return Vec::new();
+    #[test]
+    fn rejects_truncated_constant_index_fields_without_panicking() {
+        let mut bytes = one_resource_package();
+        bytes[100..104].copy_from_slice(&7u32.to_le_bytes());
+        bytes[44..48].copy_from_slice(&4u32.to_le_bytes());
+        bytes.truncate(104);
+        assert_eq!(read(&bytes).unwrap_err(), "bad_index");
     }
-    let header = data[0];
-    let width = if header & 0x80 != 0 { 4 } else { 3 };
-    let mut at = 2usize;
-    if header & 0x01 != 0 {
-        at += width; // compressed size, which we do not need
+
+    #[test]
+    fn rejects_declared_zlib_output_above_memory_limit_before_inflating() {
+        let mut bytes = one_resource_package();
+        bytes[128..132].copy_from_slice(&((MAX_RESOURCE_BYTES + 1) as u32).to_le_bytes());
+        bytes[132..134].copy_from_slice(&COMP_ZLIB.to_le_bytes());
+        assert_eq!(read(&bytes).unwrap_err(), "resource_decompressed_size_limit");
     }
-    at += width; // plain size, already known from the index
-
-    let mut out: Vec<u8> = Vec::with_capacity(expected);
-    while at < data.len() && out.len() < expected {
-        let control = data[at] as usize;
-        at += 1;
-        let (literals, count, distance);
-
-        if control < 0x80 {
-            if at >= data.len() {
-                break;
-            }
-            let b1 = data[at] as usize;
-            at += 1;
-            literals = control & 0x03;
-            count = ((control >> 2) & 0x07) + 3;
-            distance = ((control & 0x60) << 3) + b1 + 1;
-        } else if control < 0xC0 {
-            if at + 1 >= data.len() {
-                break;
-            }
-            let (b1, b2) = (data[at] as usize, data[at + 1] as usize);
-            at += 2;
-            literals = (b1 >> 6) & 0x03;
-            count = (control & 0x3F) + 4;
-            distance = ((b1 & 0x3F) << 8) + b2 + 1;
-        } else if control < 0xE0 {
-            if at + 2 >= data.len() {
-                break;
-            }
-            let (b1, b2, b3) = (
-                data[at] as usize,
-                data[at + 1] as usize,
-                data[at + 2] as usize,
-            );
-            at += 3;
-            literals = control & 0x03;
-            count = ((control & 0x0C) << 6) + b3 + 5;
-            distance = ((control & 0x10) << 12) + (b1 << 8) + b2 + 1;
-        } else if control < 0xFC {
-            let take = ((control & 0x1F) + 1) * 4;
-            let end = (at + take).min(data.len());
-            out.extend_from_slice(&data[at..end]);
-            at = end;
-            continue;
-        } else {
-            let take = control & 0x03;
-            let end = (at + take).min(data.len());
-            out.extend_from_slice(&data[at..end]);
-            break;
-        }
-
-        let end = (at + literals).min(data.len());
-        out.extend_from_slice(&data[at..end]);
-        at = end;
-
-        if distance == 0 || distance > out.len() {
-            break;
-        }
-        for _ in 0..count {
-            let byte = out[out.len() - distance];
-            out.push(byte);
-        }
-    }
-    out
 }
