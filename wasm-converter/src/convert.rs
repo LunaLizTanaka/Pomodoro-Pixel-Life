@@ -9,44 +9,71 @@ const MAX_DECODED_TEXTURE_PIXELS: u64 = 12 * 1024 * 1024;
 const MAX_DECODED_TEXTURES: usize = 24;
 const MAX_RECOLOUR_REFERENCES_PER_MESH: usize = 4;
 
+fn model_meshes_for_resource(package: &Package, resource: &dbpf::Resource) -> Vec<Mesh> {
+    let mut meshes = rcol::extract(&resource.data);
+
+    // Some TS4 MODL descriptors reference their visible LOD through delayed
+    // RCOL TGI entries. Those MLOD resources live as separate DBPF resources,
+    // not as chunks inside the MODL. Resolve the full TGI and read only the
+    // high/first available non-shadow LOD selected by the descriptor.
+    for target in rcol::external_lod_resource_keys(&resource.data) {
+        if target.type_id != dbpf::TYPE_MLOD {
+            continue;
+        }
+        let Some(lod_resource) = package.resources.iter().find(|candidate|
+            candidate.kind == target.type_id &&
+            candidate.group == target.group &&
+            candidate.instance == target.instance
+        ) else {
+            continue;
+        };
+        meshes.extend(rcol::extract(&lod_resource.data));
+    }
+
+    meshes
+}
+
 fn best_model_groups(package: &Package) -> Vec<(ResourceKey, Vec<Mesh>)> {
     let mut models: HashMap<ResourceKey, Vec<Mesh>> = HashMap::new();
     let object_models = crate::metadata::model_resource_keys(package);
 
-    // OBJD.Model points at a MODL descriptor. That descriptor may keep its
-    // MLOD data as private RCOL chunks or as delayed external DBPF resources.
-    // Resolve those external LOD TGIs before selecting package resources.
-    let mut selected_model_resources = object_models.clone();
-    for model_key in object_models.iter().filter(|key| key.type_id == dbpf::TYPE_MODL) {
-        if let Some(descriptor) = package.resources.iter().find(|resource|
-            resource.kind == model_key.type_id &&
-            resource.group == model_key.group &&
-            resource.instance == model_key.instance
-        ) {
-            selected_model_resources.extend(rcol::external_lod_resource_keys(&descriptor.data));
+    if !object_models.is_empty() {
+        // Catalog objects name their model descriptor in OBJD.Model. Geometry
+        // may be embedded in that RCOL or referenced as delayed MLOD DBPF keys.
+        for descriptor in package.resources.iter().filter(|resource| {
+            resource.kind == dbpf::TYPE_MODL &&
+            object_models.contains(&ResourceKey {
+                instance: resource.instance,
+                type_id: resource.kind,
+                group: resource.group,
+            })
+        }) {
+            let key = ResourceKey {
+                instance: descriptor.instance,
+                type_id: descriptor.kind,
+                group: descriptor.group,
+            };
+            let meshes = model_meshes_for_resource(package, descriptor);
+            if !meshes.is_empty() {
+                models.insert(key, meshes);
+            }
         }
-    }
-
-    for resource in &package.resources {
-        if resource.kind != dbpf::TYPE_MODL && resource.kind != dbpf::TYPE_MLOD {
-            continue;
+    } else {
+        // Fallback for non-catalog/legacy resources with no readable OBJD link.
+        for resource in &package.resources {
+            if resource.kind != dbpf::TYPE_MODL && resource.kind != dbpf::TYPE_MLOD {
+                continue;
+            }
+            let key = ResourceKey {
+                instance: resource.instance,
+                type_id: resource.kind,
+                group: resource.group,
+            };
+            let meshes = model_meshes_for_resource(package, resource);
+            if !meshes.is_empty() {
+                models.insert(key, meshes);
+            }
         }
-        let key = ResourceKey {
-            instance: resource.instance,
-            type_id: resource.kind,
-            group: resource.group,
-        };
-        // Keep the full TGI chain from OBJD -> MODL -> delayed MLOD resource.
-        // This prevents accidental inclusion of another group with the same
-        // instance and still supports MODL resources with embedded private LODs.
-        if !selected_model_resources.is_empty() && !selected_model_resources.contains(&key) {
-            continue;
-        }
-        let meshes = rcol::extract(&resource.data);
-        if meshes.is_empty() {
-            continue;
-        }
-        models.insert(key, meshes);
     }
 
     let mut models: Vec<(ResourceKey, Vec<Mesh>)> = models.into_iter().collect();
