@@ -40,7 +40,20 @@
  <button id="save-character-button" class="button button-primary button-wide">Salvar / atualizar personagem</button></section>
  <div id="build-mode-panel" class="build-mode-panel" aria-label="Ferramentas do modo construção">
  <div class="build-mode-heading"><span class="eyebrow">MODO CONSTRUÇÃO</span><strong>Construir e decorar</strong><small>Importe, coloque, mova, gire e exclua móveis. Clique no × junto de um móvel para removê-lo imediatamente.</small></div>
- <section class="side-card cc-library-card"><div class="card-heading"><div><span class="eyebrow">CONTEÚDO PERSONALIZADO</span><h2>Biblioteca de CC</h2></div><span class="card-symbol">✧</span></div><label class="file-button cc-file-button" for="cc-files-input">＋ Importar .package / .zip</label><button id="cc-cancel-import" class="cc-cancel-button" type="button" hidden>Cancelar processamento</button><input id="cc-files-input" class="visually-hidden" type="file" accept=".package,.zip,application/zip,application/octet-stream" multiple/><p id="cc-import-status" class="helper-text">Leia pacotes do The Sims 4 neste navegador. Leia os pacotes localmente, inventarie os recursos e converta modelos compatíveis para GLB.</p><div id="cc-import-results" class="cc-import-results" aria-live="polite"></div><div class="cc-saved-section"><span class="eyebrow">MODELOS CONVERTIDOS</span><div id="cc-saved-assets" class="cc-import-results" aria-live="polite"></div></div></section>
+ <section class="side-card cc-library-card"><div class="card-heading"><div><span class="eyebrow">CONTEÚDO PERSONALIZADO</span><h2>Biblioteca de CC</h2></div><span class="card-symbol">✧</span></div><label class="file-button cc-file-button" for="cc-files-input">＋ Importar .package / .zip</label><button id="cc-cancel-import" class="cc-cancel-button" type="button" hidden>Cancelar processamento</button><input id="cc-files-input" class="visually-hidden" type="file" accept=".package,.zip,application/zip,application/octet-stream" multiple/><p id="cc-import-status" class="helper-text">Leia pacotes do The Sims 4 neste navegador. Leia os pacotes localmente, inventarie os recursos e converta modelos compatíveis para GLB.</p><div id="cc-import-results" class="cc-import-results" aria-live="polite"></div><div class="cc-saved-section">
+  <div class="catalog-title-row"><span class="eyebrow">CATÁLOGO DE MÓVEIS</span><small id="build-catalog-count" class="catalog-count">Seus modelos salvos</small></div>
+  <label class="field-label" for="build-catalog-search">Pesquisar no catálogo</label>
+  <input id="build-catalog-search" class="field-control build-catalog-search" type="search" placeholder="Nome do móvel ou arquivo…"/>
+  <div class="build-catalog-filters" role="group" aria-label="Filtrar móveis por cômodo">
+   <button type="button" data-catalog-filter="all" aria-pressed="true">Todos</button>
+   <button type="button" data-catalog-filter="bedroom" aria-pressed="false">Quarto</button>
+   <button type="button" data-catalog-filter="living" aria-pressed="false">Sala</button>
+   <button type="button" data-catalog-filter="kitchen" aria-pressed="false">Cozinha</button>
+   <button type="button" data-catalog-filter="bathroom" aria-pressed="false">Banheiro</button>
+   <button type="button" data-catalog-filter="decor" aria-pressed="false">Decoração</button>
+  </div>
+  <div id="cc-saved-assets" class="cc-import-results" aria-live="polite"><small class="helper-text">Os modelos convertidos aparecerão aqui.</small></div>
+ </div></section>
  <section class="side-card room-furniture-card">
   <div class="card-heading"><div><span class="eyebrow">PERSONALIZAÇÃO DO AMBIENTE</span><h2>Móveis do cômodo</h2></div><span class="card-symbol">⌂</span></div>
   <p class="helper-text">Use “Colocar no cômodo” na Biblioteca de CC. Selecione um móvel pela lista ou tocando nele na cena para mover, girar ou remover. A disposição é salva neste navegador.</p>
