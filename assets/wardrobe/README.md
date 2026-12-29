@@ -18,7 +18,7 @@ A biblioteca de produção deve priorizar assets de anime 3D compatíveis com as
 
 VRoid Studio e modelos VRM de estética anime são referências de fluxo de criação e formato, mas cada modelo/peça precisa ter licença individual verificada. A compatibilidade técnica com VRM não garante qualidade visual nem autorização de redistribuição.
 
-Quaternius (bases e roupas) fica reclassificado como material opcional de teste técnico de rig/modularidade, **não** como referência artística nem como biblioteca visual para o guarda-roupa final. Não priorizar a instalação desses modelos no jogo.
+Quaternius foi removido da seleção e do catálogo por não corresponder à direção artística. Não usar nem instalar esses modelos.
 
 ## Recursos encontrados para avaliação técnica (não aprovados como visual final)
 
@@ -41,8 +41,18 @@ Quaternius (bases e roupas) fica reclassificado como material opcional de teste 
 
 ## Estado atual
 
-O catálogo e a estrutura lógica foram preparados. **Os arquivos binários dos modelos ainda não foram baixados nem colocados nesta pasta.** O ambiente de edição disponível nesta sessão não oferece uma transferência binária externa confiável para baixar pacotes grandes e enviá-los ao GitHub. O GitHub também impõe limites práticos a arquivos individuais grandes; os pacotes Quaternius Standard listados têm centenas de MB. Não marcar nenhum asset como instalado até que o arquivo real esteja no repositório e seja validado.
+O catálogo e a estrutura lógica foram preparados. **Os arquivos binários dos modelos ainda não foram baixados nem colocados nesta pasta.** O ambiente de edição disponível nesta sessão não oferece uma transferência binária externa confiável para baixar pacotes grandes e enviá-los ao GitHub.  Não marcar nenhum asset como instalado até que o arquivo real esteja no repositório e seja validado.
 
 ## Próxima etapa de integração
 
 Implementar o leitor de `manifests/wardrobe-assets.json` no editor. O guarda-roupa deve apresentar somente itens com `status: "installed"` e caminho local válido; itens ainda externos aparecem como disponíveis para importação, nunca como se já estivessem instalados.
+
+
+## Candidatos anime 3D aguardando aprovação
+- [Broadside — 50 Free 3D Anime Characters](https://broadside2037.itch.io/free-3d-anime-characters): CC0 1.0 declarado; VRM/GLB/FBX; avatares completos, não roupas modulares.
+- [Broadside — Wolf/Werewolf Anime Pack](https://broadside2037.itch.io/free-vrchat-avatars-wolf): CC0 1.0 declarado; 16 avatares completos.
+- [Broadside — Cyberpunk Anime Pack](https://broadside2037.itch.io/free-vrchat-avatars-cyberpunk): CC0 1.0 declarado; 16 avatares completos.
+- [Broadside — Pink Hair Anime Pack](https://broadside2037.itch.io/free-vrchat-avatars-pink-hair): CC0 1.0 declarado; 17 avatares completos.
+- [Blender-chan — Amarillo](https://getassetpack.com/asset/blender-chan): personagem anime Blender com rig e shape keys; confirmar licença na fonte original.
+
+Todos aguardam aprovação do usuário. Avatares completos testam importação e aparência, mas não são peças de roupa separadas. Para cabelo/roupas modulares, buscar itens VRoid/BOOTH com permissão expressa de modificação e redistribuição no jogo.
