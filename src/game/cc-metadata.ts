@@ -40,6 +40,35 @@ export interface CcFootprintResource {
   templateKey?: CcResourceKey | null;
 }
 
+export interface CcSlotPart {
+  slotNameHash: number;
+  boneNameHash: number;
+  slotSize: number;
+  slotTypeSet: string;
+  slotDirectionLocked: boolean;
+  slotLegacyHash: number;
+  rotationRows: number[];
+  position: number[];
+}
+export interface CcConeSlot {
+  slotNameHash: number;
+  boneNameHash: number;
+  rotationRows: number[];
+  cone: { radius: number; angle: number };
+}
+export interface CcSlotResourceData {
+  version: number;
+  routes: CcSlotPart[];
+  containers: CcSlotPart[];
+  effects: CcSlotPart[];
+  inverseKinematicsTargets: CcSlotPart[];
+  cones: CcConeSlot[];
+}
+export interface CcSlotResource {
+  resourceKey: CcResourceKey;
+  data: CcSlotResourceData;
+}
+
 export interface CcAssetManifest {
   schemaVersion?: number;
   anchor?: FurnitureAnchor;
@@ -59,6 +88,7 @@ export interface CcAssetManifest {
   footprintTemplates?: CcResourceKey[];
   footprintResources?: CcFootprintResource[];
   objectDefinitions?: CcObjectDefinition[];
+  slotResources?: CcSlotResource[];
   slots?: { routing?: number; containment?: number; fx?: number; target?: number; cone?: number };
 }
 
@@ -93,6 +123,8 @@ export function normalizeCcAssetManifest(value: unknown): CcAssetManifest {
       ? input.footprintResources.filter(isValidFootprintResource).slice(0, 128) : [],
     objectDefinitions: Array.isArray(input.objectDefinitions)
       ? input.objectDefinitions.filter(isValidObjectDefinition).slice(0, 128) : [],
+    slotResources: Array.isArray(input.slotResources)
+      ? input.slotResources.filter(isValidSlotResource).slice(0, 128) : [],
     slots: input.slots && typeof input.slots === 'object' ? {
       routing: finiteCount(input.slots.routing),
       containment: finiteCount(input.slots.containment),
@@ -116,6 +148,36 @@ function isValidFootprintResource(value: unknown): value is CcFootprintResource 
     Array.isArray(item.placement) && item.placement.every(isValidPolygon) &&
     Array.isArray(item.routing) && item.routing.every(isValidPolygon) &&
     (item.templateKey === undefined || item.templateKey === null || isValidResourceKey(item.templateKey));
+}
+
+function isValidSlotPart(value: unknown): value is CcSlotPart {
+  if (!value || typeof value !== 'object') return false;
+  const part = value as Partial<CcSlotPart>;
+  return Number.isFinite(part.slotNameHash) && Number.isFinite(part.boneNameHash) &&
+    Number.isFinite(part.slotSize) && typeof part.slotTypeSet === 'string' &&
+    typeof part.slotDirectionLocked === 'boolean' && Number.isFinite(part.slotLegacyHash) &&
+    Array.isArray(part.rotationRows) && part.rotationRows.length === 9 &&
+    part.rotationRows.every(Number.isFinite) &&
+    Array.isArray(part.position) && part.position.length === 3 && part.position.every(Number.isFinite);
+}
+
+function isValidConeSlot(value: unknown): value is CcConeSlot {
+  if (!value || typeof value !== 'object') return false;
+  const part = value as Partial<CcConeSlot>;
+  return Number.isFinite(part.slotNameHash) && Number.isFinite(part.boneNameHash) &&
+    Array.isArray(part.rotationRows) && part.rotationRows.length === 9 &&
+    part.rotationRows.every(Number.isFinite) && !!part.cone &&
+    Number.isFinite(part.cone.radius) && Number.isFinite(part.cone.angle);
+}
+
+function isValidSlotResource(value: unknown): value is CcSlotResource {
+  if (!value || typeof value !== 'object') return false;
+  const resource = value as Partial<CcSlotResource>;
+  const data = resource.data as Partial<CcSlotResourceData> | undefined;
+  return isValidResourceKey(resource.resourceKey) && !!data && Number.isFinite(data.version) &&
+    [data.routes, data.containers, data.effects, data.inverseKinematicsTargets]
+      .every(list => Array.isArray(list) && list.length <= 4096 && list.every(isValidSlotPart)) &&
+    Array.isArray(data.cones) && data.cones.length <= 4096 && data.cones.every(isValidConeSlot);
 }
 
 function isValidObjectDefinition(value: unknown): value is CcObjectDefinition {
