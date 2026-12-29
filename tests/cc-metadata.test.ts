@@ -88,6 +88,34 @@ describe('Sims 4 CC metadata', () => {
     expect(getPlacementFootprint(manifest)).toBeUndefined();
   });
 
+  it('preserves container slot transforms and cone slot metadata', () => {
+    const manifest = normalizeCcAssetManifest({
+      slotResources: [{
+        resourceKey: { instance: '0000000000000042', type: 'D3044521', group: '00000000' },
+        data: {
+          version: 8,
+          routes: [],
+          containers: [{
+            slotNameHash: 4097, boneNameHash: 8193, slotSize: 2,
+            slotTypeSet: '0000000000AABBCC', slotDirectionLocked: false,
+            slotLegacyHash: 12289, rotationRows: [1,0,0,0,1,0,0,0,1],
+            position: [0.25,0.75,-0.5]
+          }],
+          effects: [],
+          inverseKinematicsTargets: [],
+          cones: [{
+            slotNameHash: 4098, boneNameHash: 8194,
+            rotationRows: [1,0,0,0,1,0,0,0,1],
+            cone: { radius: 0.85, angle: 1.2 }
+          }]
+        }
+      }]
+    });
+    expect(manifest.slotResources).toHaveLength(1);
+    expect(manifest.slotResources?.[0].data.containers[0].position).toEqual([0.25,0.75,-0.5]);
+    expect(manifest.slotResources?.[0].data.cones[0].cone.radius).toBe(0.85);
+  });
+
   it('uses the checked footprint when OBJD has no footprint link', () => {
     const manifest = normalizeCcAssetManifest({
       footprint: [polygon(13)],

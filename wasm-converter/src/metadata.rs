@@ -634,6 +634,7 @@ mod tests {
 
     fn append_u32(bytes: &mut Vec<u8>, value: u32) { bytes.extend_from_slice(&value.to_le_bytes()); }
     fn append_f32(bytes: &mut Vec<u8>, value: f32) { bytes.extend_from_slice(&value.to_le_bytes()); }
+    fn append_u64(bytes: &mut Vec<u8>, value: u64) { bytes.extend_from_slice(&value.to_le_bytes()); }
 
     #[test]
     fn parses_a_simple_floor_footprint_polygon() {
@@ -659,6 +660,53 @@ mod tests {
         assert_eq!(parsed.placement.len(), 1);
         assert_eq!(parsed.placement[0]["flags"], 7);
         assert_eq!(parsed.placement[0]["points"].as_array().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn parses_rslt_container_transforms_and_cone_slots() {
+        let mut data = b"RSLT".to_vec();
+        append_u32(&mut data, 8);
+        append_u32(&mut data, 0); // routes
+        append_u32(&mut data, 1); // containers
+        append_u32(&mut data, 0); // effects
+        append_u32(&mut data, 0); // IK targets
+        append_u32(&mut data, 1); // cones
+
+        append_u32(&mut data, 0x1001); // container slot name
+        append_u32(&mut data, 0x2001); // container bone
+        data.push(2); // slot size
+        append_u64(&mut data, 0xAABBCCDD);
+        data.push(0); // direction unlocked
+        append_u32(&mut data, 0x3001); // legacy hash
+        for value in [
+            1.0, 0.0, 0.0, 0.25,
+            0.0, 1.0, 0.0, 0.75,
+            0.0, 0.0, 1.0, -0.5
+        ] { append_f32(&mut data, value); }
+        append_u32(&mut data, 1); // container offsets
+        append_u32(&mut data, 0); // slot index
+        for _ in 0..6 { append_f32(&mut data, 0.0); }
+
+        append_u32(&mut data, 0x1002); // cone slot name
+        append_u32(&mut data, 0x2002); // cone bone
+        for value in [1.0,0.0,0.0, 0.0,1.0,0.0, 0.0,0.0,1.0] {
+            append_f32(&mut data, value);
+        }
+        append_f32(&mut data, 0.85);
+        append_f32(&mut data, 1.2);
+        append_u32(&mut data, 1); // cone offsets
+        append_u32(&mut data, 0); // slot index
+        for _ in 0..6 { append_f32(&mut data, 0.0); }
+
+        let parsed = parse_rslt_slots(&data).expect("RSLT slot data should parse");
+        assert_eq!(parsed["containers"].as_array().unwrap().len(), 1);
+        assert_eq!(parsed["containers"][0]["slotSize"], 2);
+        assert_eq!(parsed["containers"][0]["position"][0], 0.25);
+        assert_eq!(parsed["containers"][0]["position"][1], 0.75);
+        assert_eq!(parsed["containers"][0]["position"][2], -0.5);
+        assert_eq!(parsed["cones"].as_array().unwrap().len(), 1);
+        assert_eq!(parsed["cones"][0]["cone"]["radius"], 0.85);
+        assert_eq!(parsed["cones"][0]["cone"]["angle"], 1.2);
     }
 
     #[test]
