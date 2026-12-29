@@ -304,6 +304,15 @@ mod tests {
         for name in names {
             let bytes = std::fs::read(root.join(name)).expect("sample CC package should exist");
             let package = crate::dbpf::read(&bytes).expect("sample should be a TS4 DBPF package");
+            for resource in package.resources.iter().filter(|r| r.kind == TYPE_COBJ) {
+                let prefix: Vec<String> = resource.data.iter().take(64).map(|b| format!("{:02X}", b)).collect();
+                eprintln!(
+                    "COBJ {} key={:08X}:{:08X}:{:016X} len={} v0={:?} v1={:?} contextObjects={} prefix={}",
+                    name, resource.kind, resource.group, resource.instance, resource.data.len(),
+                    u32_at(&resource.data, 0), u32_at(&resource.data, 4),
+                    context_objects(&resource.data).len(), prefix.join(" ")
+                );
+            }
             let manifest = extract(&package);
             assert!(
                 manifest["footprint"].as_array().is_some_and(|items| !items.is_empty()),
