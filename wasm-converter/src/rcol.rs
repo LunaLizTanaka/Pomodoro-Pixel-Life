@@ -948,8 +948,7 @@ mod malformed_resource_tests {
         let mut ibuf = b"IBUF".to_vec();
         write_u32_vec(&mut ibuf, 1);
         write_u32_vec(&mut ibuf, 0x3); // differenced + 32-bit
-        write_u32_vec(&mut ibuf, 0);
-        write_u32_vec(&mut ibuf, 0);
+        write_u32_vec(&mut ibuf, 0); // display-list usage
         for value in [3i32, 2, -1] {
             ibuf.extend_from_slice(&value.to_le_bytes());
         }
