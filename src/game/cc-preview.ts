@@ -146,6 +146,45 @@ function ensureRenderer(): PreviewState {
   return state;
 }
 
+export async function createCcThumbnail(blob: Blob): Promise<string> {
+  const canvas = document.createElement('canvas');
+  canvas.width = 240; canvas.height = 180;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
+  renderer.setPixelRatio(1); renderer.setSize(240, 180, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf3e8e4);
+  scene.add(new THREE.HemisphereLight(0xfff8f3, 0x8c746e, 2));
+  const light = new THREE.DirectionalLight(0xffeee1, 2.4); light.position.set(-3, 6, 4); scene.add(light);
+  let url = URL.createObjectURL(blob);
+  try {
+    const gltf = await new GLTFLoader().loadAsync(url);
+    const root = gltf.scene; root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(root);
+    const size = bounds.getSize(new THREE.Vector3()); const center = bounds.getCenter(new THREE.Vector3());
+    const max = Math.max(size.x, size.y, size.z);
+    if (!Number.isFinite(max) || max <= 0) throw new Error('Modelo sem dimensões válidas.');
+    root.scale.setScalar(1.55 / max);
+    root.position.set(-center.x * root.scale.x, -bounds.min.y * root.scale.y, -center.z * root.scale.z);
+    scene.add(root);
+    const camera = new THREE.PerspectiveCamera(38, 240 / 180, 0.01, 500);
+    camera.position.set(2.8, 2.1, 3.3); camera.lookAt(0, 0.68, 0);
+    renderer.render(scene, camera);
+    const image = canvas.toDataURL('image/webp', 0.82);
+    root.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      object.geometry.dispose();
+      for (const material of (Array.isArray(object.material) ? object.material : [object.material])) {
+        for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
+        material.dispose();
+      }
+    });
+    return image;
+  } finally {
+    URL.revokeObjectURL(url); renderer.dispose();
+  }
+}
+
 export async function openCcPreview(blob: Blob, name: string): Promise<void> {
   const modal = document.getElementById('cc-preview-modal');
   const title = document.getElementById('cc-preview-title');
