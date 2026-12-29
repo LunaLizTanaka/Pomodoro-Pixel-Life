@@ -54,6 +54,7 @@ fn f32_at(data: &[u8], at: usize) -> f32 {
 pub struct Rcol<'a> {
     data: &'a [u8],
     entries: Vec<(usize, usize)>,
+    public_chunks: usize,
 }
 
 impl<'a> Rcol<'a> {
@@ -63,9 +64,10 @@ impl<'a> Rcol<'a> {
         if data.len() < 20 {
             return None;
         }
+        let public_chunks = u32_at(data, 4) as usize;
         let external = u32_at(data, 12) as usize;
         let internal = u32_at(data, 16) as usize;
-        if internal > 8192 || external > 8192 {
+        if internal > 8192 || external > 8192 || public_chunks > internal {
             return None;
         }
         let key_bytes = external.checked_add(internal)?.checked_mul(16)?;
@@ -81,7 +83,7 @@ impl<'a> Rcol<'a> {
             at += 8;
             entries.push((position, size));
         }
-        Some(Rcol { data, entries })
+        Some(Rcol { data, entries, public_chunks })
     }
 
     pub fn len(&self) -> usize {
@@ -99,13 +101,19 @@ impl<'a> Rcol<'a> {
     }
 }
 
-/// `0x1000000N` names the chunk `N` places after `base`; anything else is null.
-fn chunk_ref(value: u32, base: usize) -> Option<usize> {
-    if value != 0 && value & 0xF000_0000 == 0x1000_0000 {
-        base.checked_add((value & 0x0FFF_FFFF) as usize)
-    } else {
-        None
-    }
+/// RCOL ChunkReference uses a one-based TGIBlockIndex and a four-bit
+/// reference type: 0=public chunk, 1=private chunk, 3=delayed external resource.
+/// Public indices start at zero; private indices start after publicChunks.
+fn chunk_ref(value: u32, public_chunks: usize, chunk_count: usize) -> Option<usize> {
+    if value == 0 { return None; }
+    let index = (value & 0x0FFF_FFFF) as usize;
+    let index = index.checked_sub(1)?;
+    let target = match value >> 28 {
+        0 => index,
+        1 => public_chunks.checked_add(index)?,
+        _ => return None, // external/delayed TGI entries are not internal RCOL chunks
+    };
+    (target < chunk_count).then_some(target)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -472,11 +480,11 @@ fn find(haystack: &[u8], needle: &[u8; 4]) -> Option<usize> {
 
 /// The default material of a state set. Its first internal reference is the one
 /// the game falls back to when no state applies.
-fn mtst_default(chunk: &[u8], base: usize) -> Option<usize> {
+fn mtst_default(chunk: &[u8], public_chunks: usize, chunk_count: usize) -> Option<usize> {
     let end = chunk.len().min(64);
     let mut at = 12;
     while at + 4 <= end {
-        if let Some(index) = chunk_ref(u32_at(chunk, at), base) {
+        if let Some(index) = chunk_ref(u32_at(chunk, at), public_chunks, chunk_count) {
             return Some(index);
         }
         at += 4;
@@ -497,7 +505,7 @@ pub struct Mesh {
     pub palette: Vec<ResourceKey>,
 }
 
-fn modl_lod_indices(chunk: &[u8], base: usize, chunk_count: usize) -> Vec<(u32, usize)> {
+fn modl_lod_indices(chunk: &[u8], public_chunks: usize, chunk_count: usize) -> Vec<(u32, usize)> {
     if chunk.get(..4) != Some(b"MODL") || chunk.len() < 36 {
         return Vec::new();
     }
@@ -533,7 +541,7 @@ fn modl_lod_indices(chunk: &[u8], base: usize, chunk_count: usize) -> Vec<(u32, 
         let reference = u32_at(chunk, entry);
         let lod_id = u32_at(chunk, entry + 8);
         if lod_id >= 0x0001_0000 { continue; } // exclude all shadow LODs
-        let Some(target) = chunk_ref(reference, base) else { continue };
+        let Some(target) = chunk_ref(reference, public_chunks, chunk_count) else { continue };
         if target < chunk_count {
             entries.push((lod_id, target));
         }
@@ -569,7 +577,7 @@ pub fn extract(data: &[u8]) -> Vec<Mesh> {
         if rcol.tag(index) != Some(TAG_MODL.as_slice()) { continue; }
         has_descriptor = true;
         if let Some(chunk) = rcol.chunk(index) {
-            for lod_index in choose_lod_chunks(&modl_lod_indices(chunk, index, rcol.len())) {
+            for lod_index in choose_lod_chunks(&modl_lod_indices(chunk, rcol.public_chunks, rcol.len())) {
                 if rcol.tag(lod_index) == Some(TAG_MLOD.as_slice()) && !selected.contains(&lod_index) {
                     selected.push(lod_index);
                 }
@@ -589,7 +597,7 @@ pub fn extract(data: &[u8]) -> Vec<Mesh> {
     let mut seen = Vec::new();
     for index in selected {
         if let Some(chunk) = rcol.chunk(index) {
-            read_mesh_list(&rcol, chunk, index, &mut meshes, &mut seen);
+            read_mesh_list(&rcol, chunk, &mut meshes, &mut seen);
         }
     }
     meshes
@@ -598,7 +606,6 @@ pub fn extract(data: &[u8]) -> Vec<Mesh> {
 fn read_mesh_list(
     rcol: &Rcol,
     chunk: &[u8],
-    base: usize,
     meshes: &mut Vec<Mesh>,
     seen: &mut Vec<(u32, u32, u32, u32)>,
 ) {
@@ -629,13 +636,13 @@ fn read_mesh_list(
         let primitive_type = (packed_primitive & 0xFF) as u8;
         let mesh_flags = packed_primitive >> 8;
         if mesh_flags & 0x08 != 0 { continue; } // DropShadow helper geometry
-        let Some(i_vrtf) = chunk_ref(u32_at(entry, 8), base) else {
+        let Some(i_vrtf) = chunk_ref(u32_at(entry, 8), rcol.public_chunks, rcol.len()) else {
             continue; // placeholder/shadow entries carry no vertex format
         };
-        let Some(i_vbuf) = chunk_ref(u32_at(entry, 12), base) else {
+        let Some(i_vbuf) = chunk_ref(u32_at(entry, 12), rcol.public_chunks, rcol.len()) else {
             continue;
         };
-        let Some(i_ibuf) = chunk_ref(u32_at(entry, 16), base) else {
+        let Some(i_ibuf) = chunk_ref(u32_at(entry, 16), rcol.public_chunks, rcol.len()) else {
             continue;
         };
 
@@ -685,10 +692,10 @@ fn read_mesh_list(
             continue;
         }
 
-        let mut material_index = chunk_ref(material, base);
+        let mut material_index = chunk_ref(material, rcol.public_chunks, rcol.len());
         if let Some(index) = material_index {
             if rcol.tag(index) == Some(b"MTST") {
-                material_index = rcol.chunk(index).and_then(|c| mtst_default(c, index));
+                material_index = rcol.chunk(index).and_then(|c| mtst_default(c, rcol.public_chunks, rcol.len()));
             }
         }
         let textures = material_index
@@ -972,7 +979,7 @@ mod malformed_resource_tests {
         write_u32_vec(&mut modl, 0x0100); // legacy MODL layout
         write_u32_vec(&mut modl, 4); // four LOD entries
         modl.extend_from_slice(&[0u8; 24]); // bounding box
-        for (delta, lod_id) in [(1u32, 1u32), (2, 2), (3, 0), (4, 0x1_0000)] {
+        for (delta, lod_id) in [(2u32, 1u32), (3, 2), (4, 0), (5, 0x1_0000)] {
             write_u32_vec(&mut modl, 0x1000_0000 | delta);
             write_u32_vec(&mut modl, 0); // flags
             write_u32_vec(&mut modl, lod_id);
