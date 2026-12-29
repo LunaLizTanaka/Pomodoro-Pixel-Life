@@ -15,3 +15,14 @@
 @media(max-width:1050px){.layout{grid-template-columns:minmax(0,1fr) 300px;padding:18px 16px;gap:14px}.topbar{padding:0 18px}.scene-wrap{min-height:420px}}
 @media(max-width:780px){.topbar{height:auto;min-height:70px;flex-wrap:wrap;padding:12px 14px;gap:10px}.brand{flex:1}.world-clock{align-items:end}.time-controls{width:100%;justify-content:end}.layout{display:flex;flex-direction:column;padding:13px 12px}.scene-heading{align-items:start;flex-direction:column}.scene-tip{text-align:left}.scene-wrap{height:58vh;min-height:360px}.sidebar{max-height:none;overflow:visible;display:grid;grid-template-columns:1fr 1fr}.character-card,.interaction-card,.save-card{grid-column:1/-1}.scene-footer{align-items:start;flex-direction:column}.feedback{text-align:left}}
 @media(max-width:480px){.sidebar{display:flex}.scene-wrap{min-height:310px}.brand strong{font-size:15px}}
+
+.object-menu[hidden]{display:none!important}
+.object-menu{position:absolute;z-index:5;left:12px;bottom:12px;width:min(320px,calc(100% - 24px));padding:15px 15px 13px;border:1px solid rgba(255,255,255,.88);border-radius:16px;background:rgba(255,250,247,.96);box-shadow:0 10px 30px rgba(75,51,59,.18);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.object-menu h2{padding-right:30px;margin:3px 0 6px;font-size:18px}
+.object-menu .helper-text{padding-right:8px;font-size:11px}
+.object-menu-close{position:absolute;top:8px;right:9px;width:30px;height:30px;border:1px solid var(--line);border-radius:50%;color:#806b73;background:#fff;font-size:20px;line-height:1}
+.object-menu-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:12px}
+.object-action-button{min-height:38px;padding:8px 9px;border:1px solid #e7cbd2;border-radius:10px;color:#765764;background:#fff5f5;text-align:left;font-size:11px;font-weight:600}
+.object-action-button:hover:not(:disabled){border-color:#c58f9f;background:#fcebed}
+.object-action-button:disabled{cursor:not-allowed;opacity:.55}
+@media(max-width:480px){.object-menu{left:8px;bottom:8px;width:min(300px,calc(100% - 16px));padding:12px}.object-menu-actions{grid-template-columns:1fr 1fr;gap:6px}.object-action-button{font-size:10px;min-height:36px}}
