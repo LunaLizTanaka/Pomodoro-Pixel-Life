@@ -182,11 +182,24 @@ pub fn external_lod_resource_keys(data: &[u8]) -> Vec<ResourceKey> {
         let Some(chunk) = rcol.chunk(index) else { continue };
         let Some((at, count)) = modl_lod_entry_layout(chunk) else { continue };
         let mut entries = Vec::new();
+        #[cfg(test)]
+        eprintln!(
+            "RCOL MODL LINKS version=0x{:08X} lodCount={} delayedResources={}",
+            u32_at(chunk, 4), count, rcol.resource_keys.len()
+        );
         for entry_index in 0..count {
             let entry = at + entry_index * 20;
+            let reference = u32_at(chunk, entry);
             let lod_id = u32_at(chunk, entry + 8);
+            #[cfg(test)]
+            eprintln!(
+                "RCOL MODL LOD entry={} rawRef=0x{:08X} refType={} index={} lodId=0x{:08X} resolved={:?}",
+                entry_index, reference, reference >> 28,
+                (reference & 0x0FFF_FFFF).saturating_sub(1), lod_id,
+                delayed_resource_ref(reference, &rcol.resource_keys)
+            );
             if lod_id >= 0x0001_0000 { continue; }
-            let Some(key) = delayed_resource_ref(u32_at(chunk, entry), &rcol.resource_keys) else { continue };
+            let Some(key) = delayed_resource_ref(reference, &rcol.resource_keys) else { continue };
             entries.push((lod_id, key));
         }
         for preferred in [0u32, 1u32, 2u32] {
