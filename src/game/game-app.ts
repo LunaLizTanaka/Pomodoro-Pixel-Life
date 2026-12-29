@@ -159,6 +159,7 @@ export class GameApp{
    this.selectedPlacedFurnitureId=null;
    this.selected=INTERACTABLES[id];
    this.pendingActivityId=null;
+   this.drawRoomFurniture();
    const colliders=this.getCurrentColliders();
    const approach=findNearestWalkablePoint({x:this.selected.approach[0],z:this.selected.approach[1]},undefined,1.2,colliders);
    if(!isPositionBlocked(approach,undefined,colliders)){

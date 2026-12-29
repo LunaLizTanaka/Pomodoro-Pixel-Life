@@ -63,7 +63,7 @@ Ainda pendente:
 - Exibir/selecionar recolorações e variantes de um mesmo objeto.
 - Testar pacotes com dependências externas e ampliar recursos/formatos suportados.
 - Exportar/importar backup portátil da biblioteca.
-- Ligar cada item ao catálogo do cenário com categoria, escala, rotação, posição, collider e ponto de interação.
+- A integração básica já permite colocar os GLBs salvos no cômodo, selecionar, mover, girar e remover, salvando as posições no IndexedDB. Categorias, ações contextuais, escala e collider manual por item e ponto de interação específico continuam pendentes.
 - Substituir os móveis provisórios somente após validar cada item no cômodo.
 
 ## Licenças e atribuição

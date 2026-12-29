@@ -180,6 +180,21 @@ Implementado na branch `feat/life-sim-browser-mvp`:
 - O Worker compilado pela publicação do Pages foi executado num teste local com `三色堇.zip`: descobriu os 8 pacotes, abriu `三色堇/LUCK.[Jul-111]Bedside table with bow tie.package` e converteu para GLB de 1.032.056 bytes. O teste confirmou também a decodificação correta do nome chinês após o ajuste GBK.
 - Os binários originais e os GLBs de teste permaneceram fora do repositório e não foram adicionados ao catálogo de móveis.
 
+### Atualização da integração na sala — commit `ab0d31616e284eed95b57f391be286fc657bb20b`
+
+Implementado na branch de desenvolvimento:
+- Cada GLB já salvo na Biblioteca de CC oferece **Colocar no cômodo**; a ação carrega o modelo diretamente do IndexedDB com `GLTFLoader`, sem fazer upload para um servidor.
+- O cômodo lista os móveis personalizados e permite selecionar pela lista ou tocar no modelo na cena.
+- O móvel selecionado pode ser deslocado em passos de 0,25 m, girado em passos de 15° e removido do cômodo. Remover não apaga o GLB da Biblioteca de CC.
+- A lista de posicionamentos fica em `WorldState.placedFurniture` no IndexedDB. A propriedade é opcional para preservar salvamentos antigos.
+- Os limites do modelo carregado são usados como footprint 2D dinâmico para a movimentação da personagem.
+
+Limitações que continuam abertas e não devem ser confundidas com a integração básica:
+- A escala é estimada por categoria inferida do nome do arquivo; ainda não há escala manual por item.
+- Ainda não existe tela para atribuir categoria, ações contextuais e ponto de aproximação por móvel. Os móveis CC são selecionáveis/editáveis, mas não ganham automaticamente ações de cama, sofá ou escrivaninha.
+- O collider dinâmico é uma caixa AABB projetada no chão, não uma colisão 3D precisa; móveis decorativos de parede e malhas complexas podem precisar de ajuste manual.
+- Ainda não houve inspeção visual interativa no Chromebook/Android nem validação de todos os 11 pacotes do catálogo hospedado.
+
 ### Limitações atuais da conversão
 
 - O conversor aceita DBPF v2 do The Sims 4; DBPF v1 (The Sims 2) e conteúdo com compressor RefPack (The Sims 3) são recusados. Recursos/compressões desconhecidos também são recusados.
@@ -201,7 +216,7 @@ Implementado na branch `feat/life-sim-browser-mvp`:
 - Fase A — inventário DBPF e inspeção: concluída para os 29 pacotes recebidos.
 - Fase B — núcleo WebAssembly: implementado e testado com seis pacotes reais; faltam ampliar compatibilidade, swatches e teste visual do GLB no Chrome.
 - Fase C — Biblioteca de CC: painel, Worker, conversão, IndexedDB e prévia 3D implementados; backup e teste visual real pendentes.
-- Fase D — integração na sala: pendente. Não remover móveis atuais nem substituir modelos provisórios antes do mapeamento e validação de cada CC.
+- Fase D — integração na sala: integração básica de colocação, seleção, movimentação, rotação, remoção e persistência concluída na branch de desenvolvimento; associação de categorias/ações, escala manual, collider e ponto de aproximação específicos por item continuam pendentes.
 - Fase E — compatibilidade Chromebook/Android: testes automatizados e build passam; inspeção visual e medição de memória/dispositivo ainda pendentes.
 ## 6. Animações e movimentação da personagem — prioridade pendente
 

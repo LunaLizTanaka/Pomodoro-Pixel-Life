@@ -30,7 +30,7 @@ Na raiz do projeto, execute `npm install` e depois `npm run dev`.
 - Necessidades (fome, energia, higiene, diversão, socialização e conforto), habilidades, relógio, passagem de dias, pausa e velocidades 1×/2×/4×.
 - Atividades temporizadas: descansar, estudar programação, desenhar, preparar lanche, relaxar, conversar, tomar banho, cuidar de plantas e ouvir música.
 - Experiência de habilidade concedida ao concluir a atividade correspondente; jardinagem e música já possuem interações no cenário.
-- Biblioteca de CC experimental: importa `.package`/`.zip`, converte cada instância distinta de modelo para um GLB separado com WebAssembly, salva cada saída no IndexedDB e oferece prévia 3D individual. A exportação multiobjeto foi corrigida; os checks automatizados e a repetição com os pacotes reais estão pendentes.
+- Biblioteca de CC: importa `.package`/`.zip`, converte cada instância distinta de modelo para um GLB separado com WebAssembly, salva no IndexedDB e oferece prévia 3D individual. Os modelos salvos podem ser colocados no cômodo, selecionados, movidos, girados e removidos sem apagar o item da biblioteca; a disposição fica salva localmente.
 
 ## Importar personagem do VRoid
 
