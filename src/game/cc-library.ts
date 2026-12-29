@@ -241,7 +241,21 @@ function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): vo
   const detail = document.createElement('small');
   detail.textContent = 'GLB local · ' + (record.glbSize / (1024 * 1024)).toFixed(2) + ' MB · ' +
     new Date(record.createdAt).toLocaleDateString('pt-BR');
-  card.append(title, detail);
+  const preview = document.createElement('button');
+  preview.type = 'button';
+  preview.className = 'cc-preview-button';
+  preview.textContent = 'Prévia 3D';
+  preview.addEventListener('click', () => {
+    preview.disabled = true;
+    void import('./cc-preview')
+      .then(module => module.openCcPreview(record.glb, record.name))
+      .catch(error => {
+        const message = error instanceof Error ? error.message : 'Erro ao abrir prévia 3D.';
+        detail.textContent = message;
+      })
+      .finally(() => { preview.disabled = false; });
+  });
+  card.append(title, detail, preview);
   appendDownloadButton(card, record);
   target.append(card);
 }
