@@ -1,0 +1,83 @@
+import type { FurnitureAnchor } from './types';
+
+export interface CcFootprintBounds {
+  minX: number; minZ: number; maxX: number; maxZ: number;
+  minY: number; maxY: number;
+}
+export interface CcFootprintPolygon {
+  nameHash: number;
+  flags: number;
+  points: Array<[number, number]>;
+  bounds: CcFootprintBounds;
+}
+export interface CcAssetManifest {
+  schemaVersion?: number;
+  anchor?: FurnitureAnchor;
+  placementFlagsHigh?: number;
+  placementFlagsLow?: number;
+  catalogRecordsParsed?: number;
+  footprint?: CcFootprintPolygon[];
+  routingFootprint?: CcFootprintPolygon[];
+  footprintTemplates?: Array<{ instance: string; type: string; group: string }>;
+  slots?: { routing?: number; containment?: number; fx?: number; target?: number; cone?: number };
+}
+
+export function normalizeCcAssetManifest(value: unknown): CcAssetManifest {
+  if (!value || typeof value !== 'object') return {};
+  const input = value as Partial<CcAssetManifest>;
+  const anchors: FurnitureAnchor[] = ['floor', 'wall', 'ceiling', 'surface'];
+  const footprint = Array.isArray(input.footprint) ? input.footprint.filter(isValidPolygon) : [];
+  const routingFootprint = Array.isArray(input.routingFootprint)
+    ? input.routingFootprint.filter(isValidPolygon) : [];
+  return {
+    schemaVersion: 1,
+    ...(input.anchor && anchors.includes(input.anchor) ? { anchor: input.anchor } : {}),
+    ...(Number.isFinite(input.placementFlagsHigh) ? { placementFlagsHigh: input.placementFlagsHigh } : {}),
+    ...(Number.isFinite(input.placementFlagsLow) ? { placementFlagsLow: input.placementFlagsLow } : {}),
+    ...(Number.isFinite(input.catalogRecordsParsed) ? { catalogRecordsParsed: input.catalogRecordsParsed } : {}),
+    footprint,
+    routingFootprint,
+    footprintTemplates: Array.isArray(input.footprintTemplates) ? input.footprintTemplates.slice(0, 16) : [],
+    slots: input.slots && typeof input.slots === 'object' ? {
+      routing: finiteCount(input.slots.routing),
+      containment: finiteCount(input.slots.containment),
+      fx: finiteCount(input.slots.fx),
+      target: finiteCount(input.slots.target),
+      cone: finiteCount(input.slots.cone)
+    } : undefined
+  };
+}
+
+function finiteCount(value: unknown): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(4096, Number(value))) : 0;
+}
+
+function isValidPolygon(value: unknown): value is CcFootprintPolygon {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<CcFootprintPolygon>;
+  if (!Number.isFinite(item.flags) || !Array.isArray(item.points) || item.points.length < 3 ||
+      item.points.length > 64 || !item.bounds || typeof item.bounds !== 'object') return false;
+  if (!item.points.every(point => Array.isArray(point) && point.length === 2 &&
+      Number.isFinite(point[0]) && Number.isFinite(point[1]))) return false;
+  const bounds = item.bounds as Partial<CcFootprintBounds>;
+  return [bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ, bounds.minY, bounds.maxY]
+    .every(Number.isFinite);
+}
+
+export function getManifestAnchor(manifest?: CcAssetManifest): FurnitureAnchor {
+  return manifest?.anchor ?? 'floor';
+}
+
+export function defaultAnchorHeight(anchor: FurnitureAnchor): number {
+  switch (anchor) {
+    case 'wall': return 1.35;
+    case 'ceiling': return 2.65;
+    case 'surface': return 0.85;
+    default: return 0;
+  }
+}
+
+export function getPlacementFootprint(manifest?: CcAssetManifest): CcFootprintPolygon | undefined {
+  return manifest?.footprint?.find(poly => (poly.flags & 0x01) !== 0 && poly.points.length >= 3) ??
+    manifest?.footprint?.find(poly => (poly.flags & 0x04) !== 0 && poly.points.length >= 3);
+}
