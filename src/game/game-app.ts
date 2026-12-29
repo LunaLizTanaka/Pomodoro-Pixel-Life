@@ -8,7 +8,7 @@ import type {LoadedAvatar} from './vrm-loader';
 import type {CharacterRecord,FurnitureAnchor,FurnitureInteractionId,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
 import {findNearestWalkablePoint,findPathAroundColliders,moveWithFurnitureCollisions,ROOM_WALK_BOUNDS,type Collider2D} from './collision';
 import {clampFurnitureHeight,clampFurniturePosition,clampFurnitureScale,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
-import {defaultAnchorHeight,getManifestAnchor,getPlacementFootprint,normalizeCcAssetManifest,type CcAssetManifest} from './cc-metadata';
+import {defaultAnchorHeight,getContainerSlots,getManifestAnchor,getManifestSlotDecoSize,getPlacementFootprint,normalizeCcAssetManifest,type CcAssetManifest, type ResolvedContainerSlot} from './cc-metadata';
 
 const MAX_FILE_BYTES=100*1024*1024;
 
@@ -332,6 +332,7 @@ export class GameApp{
   for(const [id,item] of this.furniture)addCollider('default-'+id,item.root);
   for(const [id,item] of this.placedFurniture){
    const placement=this.world.placedFurniture?.find(candidate=>candidate.id===id);
+   if(placement?.parentFurnitureId)continue; // surface decor inherits the container's footprint
    const anchor=placement?.anchor??item.manifest.anchor??'floor';
    if(anchor!=='floor')continue;
    const footprint=getPlacementFootprint(item.manifest);
@@ -361,6 +362,21 @@ export class GameApp{
   model.updateMatrixWorld(true);
  }
 
+ private applyPlacementRotation(root:THREE.Group,placement:FurniturePlacement,parent?:PlacedFurnitureRuntime):void{
+  if(placement.slotRotationRows?.length===9){
+   const r=placement.slotRotationRows;
+   const matrix=new THREE.Matrix4().set(
+    r[0],r[1],r[2],0,
+    r[3],r[4],r[5],0,
+    r[6],r[7],r[8],0,
+    0,0,0,1
+   );
+   const slotRotation=new THREE.Quaternion().setFromRotationMatrix(matrix);
+   root.quaternion.copy(parent?.model.quaternion??new THREE.Quaternion()).multiply(slotRotation);
+   root.rotateY(placement.rotation);
+  }else root.rotation.y=placement.rotation;
+ }
+
  private async loadPlacedFurnitureRuntime(placement:FurniturePlacement):Promise<boolean>{
   const record=await database.ccAssets.get(placement.assetId);
   if(!record)return false;
@@ -380,14 +396,32 @@ export class GameApp{
   model.traverse(object=>{
    if(object instanceof THREE.Mesh){object.castShadow=true;object.receiveShadow=true;}
   });
+  const parent=placement.parentFurnitureId
+   ?this.placedFurniture.get(placement.parentFurnitureId)
+   :undefined;
   const root=new THREE.Group();
   const y=Number.isFinite(placement.y)?clampFurnitureHeight(placement.y as number):defaultAnchorHeight(anchor);
   const z=anchor==='wall'&&placement.anchor===undefined?-2.78:placement.z;
-  root.name=placement.name;root.position.set(placement.x,y,z);root.rotation.y=placement.rotation;
+  root.name=placement.name;root.position.set(placement.x,y,z);
   root.scale.setScalar(placement.scale??1);
-  root.userData.ccPlacedFurnitureId=placement.id;root.add(model);this.scene.add(root);
+  root.userData.ccPlacedFurnitureId=placement.id;
+  this.applyPlacementRotation(root,placement,parent);
+  root.add(model);
+  if(parent)parent.root.add(root);else this.scene.add(root);
   this.placedFurniture.set(placement.id,{root,model,assetId:placement.assetId,name:placement.name,manifest});
   return true;
+ }
+
+ private findAvailableContainerSlot(parentId:string,parent:PlacedFurnitureRuntime,itemManifest:CcAssetManifest):ResolvedContainerSlot|null{
+  const itemSize=getManifestSlotDecoSize(itemManifest);
+  if(itemSize<=0)return null;
+  const occupied=new Set((this.world.placedFurniture??[])
+   .filter(item=>item.parentFurnitureId===parentId&&item.parentSlotResourceKey!==undefined&&item.parentSlotIndex!==undefined)
+   .map(item=>item.parentSlotResourceKey+':'+item.parentSlotIndex));
+  return getContainerSlots(parent.manifest).find(slot=>
+   slot.slotSize>0&&slot.slotSize>=itemSize&&
+   !occupied.has(slot.resourceKeyId+':'+slot.slotIndex)
+  )??null;
  }
 
  private async placeCcAsset(assetId:string,name:string):Promise<void>{
@@ -398,12 +432,32 @@ export class GameApp{
    if(!record){this.say('Este modelo não está mais na Biblioteca de CC. Importe ou converta o pacote novamente.',true);return;}
    const manifest=normalizeCcAssetManifest(record.manifest);
    const anchor=getManifestAnchor(manifest);
+   const selectedParentId=this.selectedPlacedFurnitureId;
+   const parent=selectedParentId?this.placedFurniture.get(selectedParentId):undefined;
+   const containerSlot=selectedParentId&&parent
+    ?this.findAvailableContainerSlot(selectedParentId,parent,manifest)
+    :null;
    const index=this.placedFurniture.size;
-   const slot=clampFurniturePosition(-.95+(index%4)*.62,-.45+(Math.floor(index/4)%4)*.62);
+   const gridSlot=clampFurniturePosition(-.95+(index%4)*.62,-.45+(Math.floor(index/4)%4)*.62);
+   let x=gridSlot.x;
+   let y=defaultAnchorHeight(anchor);
+   let z=anchor==='wall'?-2.78:gridSlot.z;
+   if(containerSlot&&parent){
+    // RSLT positions are relative to the source model origin. Convert once
+    // into the containing furniture root's local frame and persist that value.
+    parent.model.updateMatrix();
+    const localPosition=new THREE.Vector3(...containerSlot.position).applyMatrix4(parent.model.matrix);
+    x=localPosition.x;y=localPosition.y;z=localPosition.z;
+   }
    const placement:FurniturePlacement={
     id:crypto.randomUUID(),assetId,name:name.slice(0,180),
-    x:slot.x,z:anchor==='wall'?-2.78:slot.z,rotation:0,scale:1,
-    anchor,y:defaultAnchorHeight(anchor)
+    x,y,z,rotation:0,scale:1,anchor,
+    ...(containerSlot&&selectedParentId?{
+     parentFurnitureId:selectedParentId,
+     parentSlotResourceKey:containerSlot.resourceKeyId,
+     parentSlotIndex:containerSlot.slotIndex,
+     slotRotationRows:containerSlot.rotationRows
+    }: {})
    };
    const loaded=await this.loadPlacedFurnitureRuntime(placement);
    if(!loaded){this.say('Este modelo não está mais na Biblioteca de CC. Importe ou converta o pacote novamente.',true);return;}
@@ -411,7 +465,13 @@ export class GameApp{
    this.selectedPlacedFurnitureId=placement.id;
    this.refreshTargets();this.drawRoomFurniture();this.drawActions();
    await this.saveWorld();
-   this.say(name+' foi colocado usando a categoria de posicionamento '+anchor+'.');
+   if(containerSlot&&parent){
+    this.say(name+' foi encaixado em '+parent.name+' usando um slot de superfície compatível por tamanho.');
+   }else if(parent&&getManifestSlotDecoSize(manifest)>0){
+    this.say('Não encontrei um slot livre de tamanho compatível em '+parent.name+'. O item foi colocado no cômodo.');
+   }else{
+    this.say(name+' foi colocado usando a categoria de posicionamento '+anchor+'.');
+   }
   }catch(error){this.say('Não foi possível colocar o móvel: '+this.errorText(error),true);}
  }
 
@@ -441,8 +501,12 @@ export class GameApp{
    const detail=document.createElement('small');
    const runtime=this.placedFurniture.get(placement.id);
    const anchor=placement.anchor??runtime?.manifest.anchor??'floor';
+   const parentPlacement=placement.parentFurnitureId
+    ?placements.find(item=>item.id===placement.parentFurnitureId)
+    :undefined;
    detail.textContent=runtime
-    ?'Colocação: '+anchor+' · x '+placement.x.toFixed(2)+' · z '+placement.z.toFixed(2)
+    ?(parentPlacement?'Encaixado em '+parentPlacement.name+' · slot '+((placement.parentSlotIndex??0)+1)
+      :'Colocação: '+anchor+' · x '+placement.x.toFixed(2)+' · z '+placement.z.toFixed(2))
     :'Modelo não disponível na biblioteca local.';
    const select=document.createElement('button');select.type='button';select.className='room-furniture-select';
    select.textContent=placement.id===this.selectedPlacedFurnitureId?'Selecionado':'Editar móvel';
@@ -497,6 +561,10 @@ export class GameApp{
   const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
   const runtime=current?this.placedFurniture.get(current.id):undefined;
   if(!current||!runtime)return;
+  if(current.parentFurnitureId){
+   this.say('Este objeto está encaixado em outro móvel. Remova-o do slot antes de alterar sua âncora.',true);
+   return;
+  }
   const allowed: FurnitureAnchor[]=['floor','wall','ceiling','surface'];
   if(!allowed.includes(value as FurnitureAnchor))return;
   const anchor=value as FurnitureAnchor;
@@ -570,7 +638,8 @@ export class GameApp{
   const runtime=current?this.placedFurniture.get(current.id):undefined;
   if(!current||!runtime)return;
   const rotation=normalizeFurnitureRotation(current.rotation+amount);
-  runtime.root.rotation.y=rotation;
+  this.applyPlacementRotation(runtime.root,{...current,rotation},
+   current.parentFurnitureId?this.placedFurniture.get(current.parentFurnitureId):undefined);
   void this.saveFurniturePlacements((this.world.placedFurniture??[]).map(item=>
    item.id===current.id?{...item,rotation}:item
   ));
