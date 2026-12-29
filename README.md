@@ -15,6 +15,11 @@ Na raiz do projeto, execute `npm install` e depois `npm run dev`.
 - `npm test`
 - `npm run build`
 
+## Documentação do projeto
+
+- [Estado atual, decisões e roadmap](docs/PROJECT-STATUS-AND-ROADMAP.md)
+- [Biblioteca e licenças de assets](docs/ASSET-LIBRARY.md)
+
 ## Funcionalidades deste protótipo
 
 - Cômodo residencial 3D, câmera orbital, zoom e seleção de móveis.
