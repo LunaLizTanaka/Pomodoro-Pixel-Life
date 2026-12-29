@@ -14,6 +14,9 @@ pub const TYPE_GMDC: u32 = 0xAC4F8687;
 pub const TYPE_TXTR: u32 = 0x1C4A276C;
 pub const TYPE_MATD: u32 = 0x49596978;
 pub const TYPE_COBJ: u32 = 0x319E4F1D;
+pub const TYPE_SLOT_TYPE_SET: u32 = 0x3F163505;
+pub const TYPE_SLOT_TYPE: u32 = 0x69A5DAA4;
+pub const TYPE_SIMDATA: u32 = 0x545AC67A;
 pub const TYPE_FTPT: u32 = 0xD382BF57;
 pub const TYPE_RSLT: u32 = 0xD3044521;
 pub const TYPE_STBL: u32 = 0x220557DA;
@@ -216,10 +219,11 @@ pub fn read(blob: &[u8]) -> Result<Package, String> {
         let data = match compression {
             COMP_NONE => raw.to_vec(),
             COMP_ZLIB => inflate_zlib(raw, plain_size)?,
-            COMP_INTERNAL if kind == TYPE_STBL => {
-                // 0xFFFF is the DBPF internal-compression marker. STBL is not
-                // needed to reconstruct the mesh, so preserve it as opaque data.
-                // Do not mistake a Sims 4 string table for a Sims 3 RefPack file.
+            COMP_INTERNAL if matches!(kind, TYPE_STBL | TYPE_SIMDATA | TYPE_SLOT_TYPE_SET | TYPE_SLOT_TYPE) => {
+                // These resources are metadata/tuning companions rather than geometry.
+                // Keep them opaque when their payload uses internal compression: the
+                // converter can still use the model resources, and the resource type
+                // must not by itself classify a Sims 4 package as Sims 3 RefPack.
                 raw.to_vec()
             }
             COMP_INTERNAL => {
@@ -330,6 +334,18 @@ mod tests {
         let package = read(&bytes).expect("opaque STBL should be retained");
         assert_eq!(package.game(), "Sims 4");
         assert_eq!(package.resources.len(), 1);
+    }
+
+    #[test]
+    fn internal_simdata_is_preserved_without_marking_package_as_sims3_refpack() {
+        let mut bytes = one_resource_package();
+        bytes[104..108].copy_from_slice(&TYPE_SIMDATA.to_le_bytes());
+        bytes[132..134].copy_from_slice(&COMP_INTERNAL.to_le_bytes());
+        let package = read(&bytes).expect("opaque SimData should be preserved");
+        assert_eq!(package.game(), "Sims 4");
+        assert!(!package.refpack_seen);
+        assert_eq!(package.resources[0].kind, TYPE_SIMDATA);
+        assert_eq!(package.resources[0].data, vec![1,2,3,4]);
     }
 
     #[test]
