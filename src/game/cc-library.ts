@@ -333,9 +333,43 @@ function appendDownloadButton(container: HTMLElement, asset: CcLibraryAssetRecor
   container.append(button);
 }
 
+function getCatalogCategory(record: CcLibraryAssetRecord): string {
+  const value = (record.name + ' ' + record.sourceFileName + ' ' + record.sourcePackageName)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/bed|cama|pillow|travesseiro|nightstand|bedside|colchao|wardrobe|closet/.test(value)) return 'bedroom';
+  if (/sofa|couch|living|coffee table|mesa de centro|armchair|poltrona|television|tv stand/.test(value)) return 'living';
+  if (/kitchen|cozinha|fridge|refrigerator|stove|oven|microwave|geladeira|fogao|pia/.test(value)) return 'kitchen';
+  if (/bath|bathroom|shower|toilet|sink|towel|banheiro|chuveiro|vaso|toalha/.test(value)) return 'bathroom';
+  return 'decor';
+}
+
+function applySavedCatalogFilters(root: HTMLElement): void {
+  const search = document.getElementById('build-catalog-search');
+  const query = search instanceof HTMLInputElement
+    ? search.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+    : '';
+  const active = document.querySelector<HTMLButtonElement>('[data-catalog-filter][aria-pressed="true"]');
+  const category = active?.dataset.catalogFilter || 'all';
+  const cards = Array.from(root.querySelectorAll<HTMLElement>('.cc-saved-asset'));
+  let visible = 0;
+  for (const card of cards) {
+    const matchesCategory = category === 'all' || card.dataset.catalogCategory === category;
+    const matchesQuery = !query || (card.dataset.catalogSearch || '').includes(query);
+    card.hidden = !(matchesCategory && matchesQuery);
+    if (!card.hidden) visible += 1;
+  }
+  const count = document.getElementById('build-catalog-count');
+  if (count) count.textContent = cards.length
+    ? visible + ' de ' + cards.length + ' modelo(s)'
+    : 'Nenhum modelo salvo';
+}
+
 function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): void {
   const card = document.createElement('article');
   card.className = 'cc-result-item cc-saved-asset';
+  card.dataset.catalogCategory = getCatalogCategory(record);
+  card.dataset.catalogSearch = (record.name + ' ' + record.sourceFileName + ' ' + record.sourcePackageName)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const layout = document.createElement('div'); layout.className = 'cc-asset-layout';
   const thumbnail = document.createElement('img'); thumbnail.className = 'cc-asset-thumbnail';
   thumbnail.alt = 'Imagem de ' + record.name; thumbnail.loading = 'lazy';
@@ -422,6 +456,7 @@ function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): vo
   content.append(remove);
   layout.append(thumbnail, content); card.append(layout);
   target.append(card);
+  applySavedCatalogFilters(target);
 }
 
 export function initializeCcLibrary(): void {
@@ -431,6 +466,17 @@ export function initializeCcLibrary(): void {
   const saved = document.getElementById('cc-saved-assets');
   const cancel = document.getElementById('cc-cancel-import');
   if (!(input instanceof HTMLInputElement) || !status || !results || !saved || !(cancel instanceof HTMLButtonElement)) return;
+
+  const catalogSearch = document.getElementById('build-catalog-search');
+  catalogSearch?.addEventListener('input', () => applySavedCatalogFilters(saved));
+  document.querySelectorAll<HTMLButtonElement>('[data-catalog-filter]').forEach(button => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll<HTMLButtonElement>('[data-catalog-filter]').forEach(item =>
+        item.setAttribute('aria-pressed', String(item === button))
+      );
+      applySavedCatalogFilters(saved);
+    });
+  });
 
   let activeWorker: Worker | null = null;
   const pendingCards = new Map<string, HTMLElement>();
@@ -446,6 +492,7 @@ export function initializeCcLibrary(): void {
     .then(records => {
       saved.replaceChildren();
       for (const record of records) renderSavedAsset(record, saved);
+      applySavedCatalogFilters(saved);
     })
     .catch(() => {
       const note = document.createElement('small');
