@@ -1,5 +1,5 @@
 import { scanDbpfPackage, type DbpfPackageSummary } from './dbpf';
-import { database, type CcLibraryAssetRecord } from './database';
+import type { CcLibraryAssetRecord } from './database';
 
 const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
 const MAX_ENTRY_BYTES = 50 * 1024 * 1024;
@@ -151,7 +151,7 @@ async function readZipPackages(file: File, selectedEntryIndex?: number): Promise
 export async function scanCcFiles(
   files: FileList | File[],
   onProgress: (progress: CcScanProgress) => void = () => undefined,
-  registerSource: (sourceId: string, file: File, entryIndex?: number) => void = () => undefined
+  registerSource: (sourceId: string, file: File, entryIndex?: number, packageName?: string) => void = () => undefined
 ): Promise<CcScanResult> {
   const summaries: CcPackageSummary[] = [];
   const errors: Array<{ fileName: string; message: string }> = [];
@@ -165,7 +165,7 @@ export async function scanCcFiles(
       if (lower.endsWith('.package')) {
         const result = scanDbpfPackage(await file.arrayBuffer(), file.name);
         const sourceId = 'file-' + fileIndex;
-        registerSource(sourceId, file);
+        registerSource(sourceId, file, undefined, file.name);
         summaries.push({ ...result, sourceId, sourceFileName: file.name });
       } else if (lower.endsWith('.zip')) {
         const entries = await readZipPackages(file);
@@ -174,7 +174,7 @@ export async function scanCcFiles(
           try {
             const result = scanDbpfPackage(entry.data, entry.name);
             const sourceId = 'file-' + fileIndex + '-entry-' + entry.entryIndex;
-            registerSource(sourceId, file, entry.entryIndex);
+            registerSource(sourceId, file, entry.entryIndex, entry.name);
             summaries.push({ ...result, sourceId, sourceFileName: file.name });
           } catch (error) {
             errors.push({ fileName: entry.name, message: error instanceof Error ? error.message : 'Falha ao ler pacote.' });
@@ -260,7 +260,7 @@ export function initializeCcLibrary(): void {
     cancel.disabled = false;
   };
 
-  void database.ccAssets.orderBy('createdAt').reverse().toArray()
+  void import('./database').then(({ database }) => database.ccAssets.orderBy('createdAt').reverse().toArray())
     .then(records => {
       saved.replaceChildren();
       for (const record of records) renderSavedAsset(record, saved);
@@ -380,7 +380,7 @@ export function initializeCcLibrary(): void {
             const blob = new Blob([message.glb], { type: 'model/gltf-binary' });
             const record: CcLibraryAssetRecord = {
               id: crypto.randomUUID(),
-              name: message.packageName.replace(/\.package$/i, ''),
+              name: (message.packageName.split('/').pop() || 'sims-cc-object').replace(/\.package$/i, ''),
               sourceFileName: message.fileName,
               sourcePackageName: message.packageName,
               createdAt: Date.now(),
@@ -390,6 +390,7 @@ export function initializeCcLibrary(): void {
             const card = pendingCards.get(message.sourceId);
             const button = card?.querySelector<HTMLButtonElement>('.cc-convert-button');
             try {
+              const { database } = await import('./database');
               await database.ccAssets.put(record);
               renderSavedAsset(record, saved);
               if (button) {
