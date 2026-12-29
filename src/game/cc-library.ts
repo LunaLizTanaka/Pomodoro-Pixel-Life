@@ -254,10 +254,12 @@ export function initializeCcLibrary(): void {
 
   let activeWorker: Worker | null = null;
   const pendingCards = new Map<string, HTMLElement>();
+  const activeConversions = new Set<string>();
   const resetControls = (): void => {
     input.disabled = false;
     cancel.hidden = true;
     cancel.disabled = false;
+    cancel.textContent = 'Cancelar importação';
   };
 
   void import('./database').then(({ database }) => database.ccAssets.orderBy('createdAt').reverse().toArray())
@@ -276,6 +278,7 @@ export function initializeCcLibrary(): void {
     if (!activeWorker) return;
     activeWorker.terminate();
     activeWorker = null;
+    activeConversions.clear();
     resetControls();
     input.value = '';
     status.textContent = 'Importação cancelada. Os arquivos originais não foram alterados.';
@@ -289,6 +292,7 @@ export function initializeCcLibrary(): void {
   const startImport = (files: FileList): void => {
     activeWorker?.terminate();
     pendingCards.clear();
+    activeConversions.clear();
     input.disabled = true;
     cancel.hidden = false;
     cancel.disabled = false;
@@ -339,6 +343,9 @@ export function initializeCcLibrary(): void {
               }
               convert.disabled = true;
               convert.textContent = 'Convertendo…';
+              activeConversions.add(item.sourceId);
+              cancel.hidden = false;
+              cancel.textContent = 'Cancelar processamento';
               status.textContent = 'Convertendo ' + item.fileName + ' em segundo plano…';
               activeWorker.postMessage({ type: 'convert', sourceId: item.sourceId });
             });
@@ -365,6 +372,8 @@ export function initializeCcLibrary(): void {
         }
 
         if (message.type === 'conversion-failure') {
+          activeConversions.delete(message.sourceId);
+          if (activeConversions.size === 0) resetControls();
           const card = pendingCards.get(message.sourceId);
           const button = card?.querySelector<HTMLButtonElement>('.cc-convert-button');
           if (button) {
@@ -376,6 +385,8 @@ export function initializeCcLibrary(): void {
         }
 
         if (message.type === 'converted') {
+          activeConversions.delete(message.sourceId);
+          if (activeConversions.size === 0) resetControls();
           void (async () => {
             const blob = new Blob([message.glb], { type: 'model/gltf-binary' });
             const record: CcLibraryAssetRecord = {
@@ -413,6 +424,7 @@ export function initializeCcLibrary(): void {
       worker.addEventListener('error', (event: ErrorEvent) => {
         worker.terminate();
         if (activeWorker === worker) activeWorker = null;
+        activeConversions.clear();
         resetControls();
         input.value = '';
         status.textContent = 'Falha no processamento isolado: ' + (event.message || 'erro desconhecido do Worker.');
