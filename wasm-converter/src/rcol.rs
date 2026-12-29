@@ -614,7 +614,7 @@ fn read_mesh_list(
     let debug_meshes = meshes.is_empty();
     #[cfg(test)]
     if debug_meshes {
-        eprintln!("RCOL MESH DEBUG base={} chunk_len={} mesh_count={}", base, chunk.len(), count);
+        eprintln!("RCOL MESH DEBUG chunk_len={} mesh_count={}", chunk.len(), count);
     }
     let mut at = 12usize;
     let palette = diffuse_palette(rcol);
