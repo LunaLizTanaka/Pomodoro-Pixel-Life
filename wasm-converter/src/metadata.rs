@@ -802,6 +802,63 @@ mod tests {
     fn append_u64(bytes: &mut Vec<u8>, value: u64) { bytes.extend_from_slice(&value.to_le_bytes()); }
 
     #[test]
+    fn parses_slot_type_set_and_slot_type_xml_with_simdata_companion() {
+        let set_instance = 14836560677689348917u64;
+        let xml = br#"<?xml version="1.0" encoding="utf-8"?>
+<I c="SlotTypeSet" i="slot_type_set" m="objects.slots" n="slotSet_Deco" s="14836560677689348917">
+  <L n="slot_types">
+    <T>_gameplaySlot_Deco_Small</T>
+    <T>_gameplaySlot_Deco_Medium</T>
+    <T>_gameplaySlot_Deco_Large</T>
+  </L>
+  <T n="client_only_parenting">True</T>
+  <T n="force_full_footprint_checks">False</T>
+</I>"#;
+        let resource = crate::dbpf::Resource {
+            kind: TYPE_SLOT_TYPE_SET,
+            group: 0x80000000,
+            instance: set_instance,
+            data: xml.to_vec()
+        };
+        let sim_data = crate::dbpf::Resource {
+            kind: TYPE_SIMDATA,
+            group: 0x006CA304,
+            instance: set_instance,
+            data: vec![1,2,3,4,5]
+        };
+        let package = Package { resources: vec![resource, sim_data], refpack_seen: false, sims2: false };
+        let (sets, slot_types, data) = collect_slot_tuning_resources(&package);
+        assert_eq!(sets.len(), 1);
+        assert_eq!(sets[0]["name"], "slotSet_Deco");
+        assert_eq!(sets[0]["xmlInstanceMatchesResource"], true);
+        assert_eq!(sets[0]["slotTypes"].as_array().unwrap().len(), 3);
+        assert_eq!(sets[0]["slotTypes"][0], "_gameplaySlot_Deco_Small");
+        assert_eq!(sets[0]["clientOnlyParenting"], true);
+        assert_eq!(sets[0]["forceFullFootprintChecks"], false);
+        assert_eq!(sets[0]["dataCompanions"].as_array().unwrap().len(), 1);
+        assert_eq!(sets[0]["dataCompanions"][0]["group"], "006CA304");
+        assert_eq!(data.len(), 1);
+        assert!(slot_types.is_empty());
+    }
+
+    #[test]
+    fn parses_slot_type_xml_properties() {
+        let resource = crate::dbpf::Resource {
+            kind: TYPE_SLOT_TYPE,
+            group: 0x80000000,
+            instance: 5196454853347799737,
+            data: br#"<?xml version="1.0"?>
+<I c="SlotType" i="slot_type" m="objects.slots" n="slot_RestaurantSignDecal" s="5196454853347799737">
+  <T n="implies_owner_object_is_surface">False</T>
+</I>"#.to_vec()
+        };
+        let parsed = parse_slot_type_resource(&resource).expect("slot type should parse");
+        assert_eq!(parsed["name"], "slot_RestaurantSignDecal");
+        assert_eq!(parsed["fields"][0]["name"], "implies_owner_object_is_surface");
+        assert_eq!(parsed["xmlInstanceMatchesResource"], true);
+    }
+
+    #[test]
     fn parses_a_simple_floor_footprint_polygon() {
         let mut data = b"FTPT".to_vec();
         append_u32(&mut data, 12);
