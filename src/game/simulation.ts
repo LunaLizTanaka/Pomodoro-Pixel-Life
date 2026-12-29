@@ -29,7 +29,7 @@ export function createDefaultCharacter(name='Personagem',id='demo-character'): C
   const now=Date.now();
   return {id,name:name.trim()||'Personagem',createdAt:now,updatedAt:now,needs:createDefaultNeeds(),skills:createDefaultSkills()};
 }
-export function createDefaultWorld(): WorldState { return {id:'main',day:1,minuteOfDay:480,speed:1,paused:false,updatedAt:Date.now()}; }
+export function createDefaultWorld(): WorldState { return {id:'main',day:1,minuteOfDay:480,speed:1,paused:false,pauseStateVersion:1,updatedAt:Date.now()}; }
 /**
  * Restores a saved world after the page has been reopened.
  *
@@ -40,11 +40,15 @@ export function createDefaultWorld(): WorldState { return {id:'main',day:1,minut
  */
 export function restoreWorldAfterReload(world: WorldState): WorldState {
   const { buildModePreviousPaused, ...savedWorld } = world;
+  const restoredPause = typeof buildModePreviousPaused === 'boolean'
+    ? buildModePreviousPaused
+    : world.pauseStateVersion === 1
+      ? world.paused
+      : false;
   return {
     ...savedWorld,
-    paused: typeof buildModePreviousPaused === 'boolean'
-      ? buildModePreviousPaused
-      : false
+    paused: restoredPause,
+    pauseStateVersion: 1
   };
 }
 function clamp(value:number):number { return Math.max(0,Math.min(100,value)); }
