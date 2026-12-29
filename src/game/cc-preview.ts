@@ -16,6 +16,7 @@ interface PreviewState {
 
 let state: PreviewState | null = null;
 let closeBound = false;
+let previewGeneration = 0;
 
 function disposeObject(root: THREE.Object3D): void {
   root.traverse(object => {
@@ -32,6 +33,7 @@ function disposeObject(root: THREE.Object3D): void {
 }
 
 function closePreview(): void {
+  previewGeneration += 1;
   const modal = document.getElementById('cc-preview-modal');
   if (modal) {
     modal.hidden = true;
@@ -210,6 +212,7 @@ export async function openCcPreview(blob: Blob, name: string): Promise<void> {
   if (!modal || !title || !status) throw new Error('Interface da prévia 3D não encontrada.');
 
   closePreview();
+  const requestId = ++previewGeneration;
   modal.hidden = false;
   modal.setAttribute('aria-hidden', 'false');
   document.body.classList.add('cc-preview-open');
@@ -225,6 +228,13 @@ export async function openCcPreview(blob: Blob, name: string): Promise<void> {
       gltf = await new GLTFLoader().loadAsync(url);
     } finally {
       URL.revokeObjectURL(url);
+    }
+
+    // A slower request must not replace a newer preview or resurrect a closed
+    // modal. Dispose its GPU resources immediately when it loses the race.
+    if (requestId !== previewGeneration || modal.hidden) {
+      disposeObject(gltf.scene);
+      return;
     }
 
     const root = new THREE.Group();
@@ -272,6 +282,7 @@ export async function openCcPreview(blob: Blob, name: string): Promise<void> {
     current.renderer.render(current.scene, current.camera);
     current.frame = requestAnimationFrame(renderFrame);
   } catch (error) {
+    if (requestId !== previewGeneration || modal.hidden) return;
     status.textContent = error instanceof Error
       ? 'Não foi possível abrir este GLB: ' + error.message
       : 'Não foi possível abrir este GLB.';
