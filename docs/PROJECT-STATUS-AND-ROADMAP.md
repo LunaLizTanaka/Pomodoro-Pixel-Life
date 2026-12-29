@@ -83,9 +83,9 @@ Arquivos enviados nesta conversa:
 - `TERRY_towel basket_simri.package`
 - `TERRY_cosmetics shelf_simri.package`
 
-Os arquivos foram recebidos como anexos da conversa. Eles ainda não foram adicionados ao repositório e não devem ser commitados automaticamente. Os dois ZIPs `三色堇` foram identificados anteriormente como cópias da mesma coleção; verificar novamente por hash quando o pipeline de importação for criado.
+Os arquivos foram recebidos como anexos da conversa. Eles ainda não foram adicionados ao repositório e não devem ser commitados automaticamente. Os dois ZIPs `三色堇` foram comparados por SHA-256 e são cópias idênticas; a coleção conta apenas uma vez nos 29 pacotes únicos.
 
-**Próxima etapa para os anexos:** processar cópias locais dos arquivos, inventariar recursos, extrair prévias e converter modelos para GLB. Não afirmar que um móvel está integrado até validar o GLB, suas texturas, escala e renderização no jogo.
+Seis pacotes já foram convertidos em teste local. Não afirmar que um móvel está integrado até validar GLB, texturas, escala, orientação, colisão, ponto de aproximação, interação e renderização real na sala.
 
 ## 5. Importação de The Sims 4 CC — objetivo aprovado
 
@@ -162,27 +162,50 @@ Não embutir o aplicativo Tauri/Windows no projeto. Avaliar a extração do núc
 - Medir uso de memória e tempo de conversão.
 - Aceite: erros são informativos, a interface não trava e os originais permanecem intactos.
 
-### 5.1. Implementação inicial do inventário no navegador — 2026-12-29
+### 5.1. Biblioteca de CC e conversor WASM — estado em 2026-12-29
 
-Implementado na branch feat/life-sim-browser-mvp:
-- src/game/dbpf.ts lê cabeçalho e índice DBPF v2, valida limites e lista tipo, grupo, instance, tamanhos e marcador de compressão. Não descompacta recursos e não converte meshes.
-- src/game/cc-library.ts aceita arquivos .package e .zip; lê entradas ZIP stored ou deflate, verifica CRC32, valida diretório central/cabeçalho local e impõe limites de tamanho e quantidade.
-- Painel Biblioteca de CC adicionado à interface. Os arquivos são lidos no navegador; não são enviados a servidor nem commitados no repositório.
-- Testes automatizados cobrem índice DBPF, campos constantes, arquivos inválidos e pacote dentro de ZIP.
+Implementado na branch `feat/life-sim-browser-mvp`:
+- `src/game/dbpf.ts`: leitor TypeScript de DBPF v2 para inventariar recursos, validar limites e expor tipos, grupos, instâncias e tamanhos.
+- `src/game/cc-library.ts`: importação de `.package` individual e `.zip`; ZIP stored/deflate, CRC32, limites de tamanho/quantidade e suporte a nomes UTF-8, GBK e Info-ZIP Unicode Path.
+- `src/game/cc-import.worker.ts`: leitura e conversão no Web Worker, com progresso, cancelamento e processamento por pacote sem manter todos os membros descompactados simultaneamente.
+- `wasm-converter/`: núcleo Rust adaptado de `sims-package2glb`, com `wasm-bindgen`, exportação GLB binário e build `wasm32-unknown-unknown` para uso no navegador.
+- UI Biblioteca de CC: seleção de pacote para conversão, estado/progresso, erros por arquivo e cancelamento.
+- `src/game/database.ts`: Dexie v2 com a tabela `ccAssets` para guardar GLB e metadados localmente no IndexedDB.
+- `src/game/cc-preview.ts`: visualizador GLB isolado da sala, com `GLTFLoader`, rotação/zoom por OrbitControls e execução do primeiro clipe incorporado quando existir.
+- A conversão e o armazenamento são locais no navegador; os arquivos de origem e GLBs não são enviados automaticamente a servidores e não foram commitados ao GitHub.
 
-Inspeção independente dos anexos recebidos (cópias locais, sem upload ao GitHub):
-- Os dois arquivos 三色堇.zip possuem SHA-256 idêntico; contam como uma coleção.
-- 猫猫系列CC.zip contém 17 arquivos .package; 三色堇.zip contém 8.
-- Somando os quatro .package individuais e as duas coleções únicas: 29 pacotes.
-- A inspeção independente identificou DBPF 2.1 nos 29 pacotes, com 2.151 recursos no total, incluindo 109 MODL/MLOD e 476 IMG.
-- Essa contagem confirma índices e recursos de modelo/textura; não comprova que todos convertam corretamente.
+### Testes com os anexos reais (cópias locais, sem publicar os binários)
 
-Limitações desta primeira fatia:
-- Ainda não há conversão de MODL/MLOD/RCOL/IMG para GLB, prévia 3D, seleção de recolorações, persistência dos modelos no IndexedDB ou integração dos móveis na sala.
-- O leitor de índice é síncrono e o ZIP é descompactado no fluxo da interface; mover o trabalho pesado para Web Worker é necessário antes de processar lotes grandes em celulares.
-- ZIP64, ZIP criptografado, DBPF v1 (The Sims 2) e métodos ZIP diferentes de stored/deflate ainda não são suportados.
-- A contagem feita por script nos anexos é distinta dos testes de unidade; a importação dos arquivos originais pela interface ainda precisa de validação visual.
+- Os dois arquivos `三色堇.zip` têm SHA-256 idêntico. A coleção única contém 8 `.package`; `猫猫系列CC.zip` contém 17. Com os quatro `.package` avulsos, são 29 pacotes únicos.
+- Todos os 29 pacotes foram identificados como DBPF 2.1, com 2.151 recursos no total: 29 MODL, 80 MLOD e 476 IMG.
+- Seis pacotes reais foram convertidos localmente: os quatro `.package` avulsos, um item da coleção `猫猫系列CC.zip` e um item de `三色堇.zip`.
+- Os seis GLBs passaram por uma verificação estrutural local de GLB 2.0: cabeçalhos e comprimentos, chunks JSON/BIN, bufferViews, accessors, índices, materiais, texturas e imagens incorporadas. Essa verificação não substitui o validador oficial Khronos nem uma inspeção visual no navegador.
+- O Worker compilado pela publicação do Pages foi executado num teste local com `三色堇.zip`: descobriu os 8 pacotes, abriu `三色堇/LUCK.[Jul-111]Bedside table with bow tie.package` e converteu para GLB de 1.032.056 bytes. O teste confirmou também a decodificação correta do nome chinês após o ajuste GBK.
+- Os binários originais e os GLBs de teste permaneceram fora do repositório e não foram adicionados ao catálogo de móveis.
 
+### Limitações atuais da conversão
+
+- O conversor aceita DBPF v2 do The Sims 4; DBPF v1 (The Sims 2) e conteúdo com compressor RefPack (The Sims 3) são recusados. Recursos/compressões desconhecidos também são recusados.
+- A entrada de conversão tem limite de 50 MiB; há limites para quantidade/tamanho de recursos, descompressão acumulada, resolução e número total de texturas e tamanho de GLB.
+- A conversão escolhe os recursos de modelo/LOD disponíveis e limita a seleção de texturas/recolorações. Ainda não há seletor de swatches/recolors na interface, nem garantia de que todos os pacotes com dependências externas sejam autossuficientes.
+- ZIP64, arquivos ZIP criptografados, ZIPs multivolume e métodos ZIP fora de stored/deflate não são suportados.
+- A prévia 3D está implementada, mas ainda não foi validada visualmente em ChromeOS/Android. A execução do Worker com um ZIP real foi testada localmente com o bundle gerado; isso não substitui a validação interativa no navegador do usuário.
+- A biblioteca salva GLBs no IndexedDB, mas backup/exportação da biblioteca completa e recuperação em outro dispositivo ainda não foram implementados.
+- Nenhum dos seis modelos foi integrado ao cômodo. Escala final, posição, colisão, ponto de aproximação e ação contextual ainda precisam ser definidos por móvel e testados na cena.
+
+### Build e publicação
+
+- GitHub Actions executa `cargo test`, compila o WASM com `wasm-pack --release --no-opt`, executa `npm install` e `npm run build`.
+- `--no-opt` evita a etapa externa `wasm-opt` (Binaryen), que falhou ao interpretar o binário no runner. O perfil `release` do Rust continua ativo.
+- No commit de código mais recente desta etapa, `607cd8a4298345d842e17a5273fa43d0ebb13d77`, os checks push/PR e o build/deploy do Pages terminaram com sucesso.
+
+### Estado das fases
+
+- Fase A — inventário DBPF e inspeção: concluída para os 29 pacotes recebidos.
+- Fase B — núcleo WebAssembly: implementado e testado com seis pacotes reais; faltam ampliar compatibilidade, swatches e teste visual do GLB no Chrome.
+- Fase C — Biblioteca de CC: painel, Worker, conversão, IndexedDB e prévia 3D implementados; backup e teste visual real pendentes.
+- Fase D — integração na sala: pendente. Não remover móveis atuais nem substituir modelos provisórios antes do mapeamento e validação de cada CC.
+- Fase E — compatibilidade Chromebook/Android: testes automatizados e build passam; inspeção visual e medição de memória/dispositivo ainda pendentes.
 ## 6. Animações e movimentação da personagem — prioridade pendente
 
 Objetivo: a personagem deve caminhar visivelmente e executar animações correspondentes às ações, não deslizar pelo cômodo em pose parada.
@@ -211,9 +234,9 @@ Critérios de aceite:
 |---|---|---|
 | P0 | Manter trabalho na branch de funcionalidade e preservar `main` | Regra ativa |
 | P0 | Corrigir caminhada visível e controlador de animação do avatar | Planejado |
-| P0 | Validar e integrar os CC enviados pela usuária | Aguardando pipeline |
-| P0 | Criar prova de conceito do parser PACKAGE no navegador | Leitor DBPF v2 e inventário ZIP implementados; conversão pendente |
-| P1 | Biblioteca de CC com importação PACKAGE/ZIP, prévia e GLB | Painel de inventário implementado; prévia e GLB pendentes |
+| P0 | Validar e integrar os CC enviados pela usuária | Seis conversões locais verificadas; integração na sala pendente |
+| P0 | Criar prova de conceito do parser PACKAGE no navegador | DBPF v2, ZIP, Web Worker e conversor WASM implementados; seis pacotes reais convertidos em teste local |
+| P1 | Biblioteca de CC com importação PACKAGE/ZIP, prévia e GLB | Importação, conversão, IndexedDB e prévia 3D implementados; validação visual e backup pendentes |
 | P1 | Substituir os móveis provisórios por CC autorizados escolhidos pela usuária | Planejado |
 | P1 | Colisões e pontos de interação derivados/ajustados para cada móvel | Parcial |
 | P1 | Pathfinding ao redor dos móveis | Planejado |
@@ -244,4 +267,4 @@ Critérios de aceite:
 
 ## 10. Estado desta atualização documental
 
-Este documento registra o estado conhecido e o plano aprovado. A criação deste documento, por si só, **não implementa** o conversor WebAssembly, a Biblioteca de CC, a substituição dos móveis ou as animações corporais. Essas tarefas continuam no backlog até serem implementadas e validadas.
+O inventário, a conversão WASM, o painel da Biblioteca de CC, o armazenamento local e a prévia 3D estão implementados na branch de trabalho. A validação real local cobriu seis pacotes, mas não substitui a inspeção visual em Chromebook/Android. A substituição dos móveis na sala, colisões/posicionamento por móvel e animações corporais continuam pendentes.
