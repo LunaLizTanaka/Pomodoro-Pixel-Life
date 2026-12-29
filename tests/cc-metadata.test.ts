@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getContainerSlots,
   getManifestAnchor,
+  getManifestSlotDecoSize,
   getPlacementFootprint,
   getPrimaryObjectDefinition,
   normalizeCcAssetManifest,
@@ -86,6 +88,54 @@ describe('Sims 4 CC metadata', () => {
       }]
     });
     expect(getPlacementFootprint(manifest)).toBeUndefined();
+  });
+
+  it('resolves only the container slots linked by the selected OBJD', () => {
+    const manifest = normalizeCcAssetManifest({
+      catalogEntries: [{
+        instance: '00000000000000AA', group: '00000000',
+        flagsHigh: 0, flagsLow: 0, slotTypeSet: '0', slotDecoSize: 2
+      }],
+      objectDefinitions: [{
+        instance: '00000000000000AA',
+        group: '00000000',
+        definition: {
+          slots: [{ instance: '0000000000000042', type: 'D3044521', group: '00000000' }]
+        }
+      }],
+      slotResources: [{
+        resourceKey: { instance: '0000000000000042', type: 'D3044521', group: '00000000' },
+        data: {
+          version: 8,
+          routes: [],
+          containers: [{
+            slotNameHash: 4097, boneNameHash: 8193, slotSize: 3,
+            slotTypeSet: '000000000000AABB', slotDirectionLocked: false,
+            slotLegacyHash: 12289, rotationRows: [1,0,0,0,1,0,0,0,1],
+            position: [0.25,0.75,-0.5]
+          }],
+          effects: [], inverseKinematicsTargets: [], cones: []
+        }
+      }, {
+        resourceKey: { instance: '0000000000000099', type: 'D3044521', group: '00000000' },
+        data: {
+          version: 8, routes: [],
+          containers: [{
+            slotNameHash: 1, boneNameHash: 2, slotSize: 3,
+            slotTypeSet: '0', slotDirectionLocked: false, slotLegacyHash: 0,
+            rotationRows: [1,0,0,0,1,0,0,0,1], position: [9,9,9]
+          }],
+          effects: [], inverseKinematicsTargets: [], cones: []
+        }
+      }]
+    });
+    const slots = getContainerSlots(manifest);
+    expect(getManifestSlotDecoSize(manifest)).toBe(2);
+    expect(slots).toHaveLength(1);
+    expect(slots[0]).toMatchObject({
+      resourceKeyId: 'D3044521:00000000:0000000000000042',
+      slotIndex: 0, slotSize: 3, position: [0.25,0.75,-0.5]
+    });
   });
 
   it('preserves container slot transforms and cone slot metadata', () => {

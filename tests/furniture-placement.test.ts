@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampFurnitureHeight, clampFurniturePosition, clampFurnitureScale, normalizeFurniturePlacements, normalizeFurnitureRotation } from '../src/game/furniture-placement';
+import { clampFurnitureHeight, clampFurnitureLocalPosition, clampFurniturePosition, clampFurnitureScale, normalizeFurniturePlacements, normalizeFurnitureRotation } from '../src/game/furniture-placement';
 
 describe('furniture placement persistence', () => {
   it('treats older saves without a furniture list as an empty room edit list', () => {
@@ -8,6 +8,21 @@ describe('furniture placement persistence', () => {
   });
   it('clamps furniture positions to the room bounds', () => {
     expect(clampFurniturePosition(99, -99)).toEqual({ x: 3.15, z: -2.85 });
+  });
+  it('keeps local coordinates for surface-attached decor', () => {
+    expect(clampFurnitureLocalPosition(30, -30)).toEqual({ x: 20, z: -20 });
+    const [item] = normalizeFurniturePlacements([{
+      id: 'decor', assetId: 'asset-decor', name: 'Vaso',
+      x: 0.25, y: 0.75, z: -0.5, rotation: 0,
+      parentFurnitureId: 'table', parentSlotResourceKey: 'D3044521:00000000:0000000000000042',
+      parentSlotIndex: 1, slotRotationRows: [1,0,0,0,1,0,0,0,1]
+    }]);
+    expect(item).toMatchObject({
+      parentFurnitureId: 'table',
+      parentSlotIndex: 1,
+      x: 0.25, y: 0.75, z: -0.5,
+      slotRotationRows: [1,0,0,0,1,0,0,0,1]
+    });
   });
   it('normalizes rotations to one full turn', () => {
     expect(normalizeFurnitureRotation(Math.PI * 3)).toBeCloseTo(-Math.PI);
