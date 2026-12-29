@@ -3,7 +3,7 @@ import type { FurnitureAnchor, FurniturePlacement } from './types';
 export interface FurniturePosition { x: number; z: number; }
 
 export function clampFurniturePosition(x: number, z: number): FurniturePosition {
-  return { x: Math.max(-3.15, Math.min(3.15, x)), z: Math.max(-2.65, Math.min(2.65, z)) };
+  return { x: Math.max(-3.15, Math.min(3.15, x)), z: Math.max(-2.85, Math.min(2.65, z)) };
 }
 
 export function normalizeFurnitureRotation(rotation: number): number {
