@@ -42,8 +42,6 @@ function closePreview(): void {
   cancelAnimationFrame(state.frame);
   state.controls.enabled = false;
   state.controls.reset();
-  state.observer?.disconnect();
-  state.observer = null;
   state.mixer?.stopAllAction();
   state.mixer = null;
   if (state.currentRoot) {
@@ -163,6 +161,7 @@ export async function openCcPreview(blob: Blob, name: string): Promise<void> {
 
   try {
     const current = ensureRenderer();
+    current.controls.enabled = true;
     const url = URL.createObjectURL(blob);
     let gltf;
     try {
