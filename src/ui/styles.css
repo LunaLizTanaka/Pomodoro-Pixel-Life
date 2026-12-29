@@ -46,3 +46,15 @@
 .cc-convert-button:hover:not(:disabled),.cc-download-button:hover{border-color:#c58f9f;background:#fcebed}
 .cc-saved-section{display:grid;gap:7px;margin-top:13px;padding-top:10px;border-top:1px solid #eddbdf}
 .cc-saved-asset{background:#fdf8f4}
+
+.cc-preview-open{overflow:hidden}
+.cc-preview-modal[hidden]{display:none!important}
+.cc-preview-modal{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:18px;background:rgba(48,37,42,.46);backdrop-filter:blur(8px)}
+.cc-preview-dialog{width:min(760px,100%);max-height:min(90vh,760px);overflow:auto;padding:16px;border:1px solid rgba(255,255,255,.9);border-radius:18px;background:#fffaf7;box-shadow:0 18px 60px rgba(49,35,40,.28)}
+.cc-preview-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.cc-preview-header h2{margin:3px 0 0;color:#65515a;font-size:17px;overflow-wrap:anywhere}
+.cc-preview-close{flex:none;width:34px;height:34px;border:1px solid var(--line);border-radius:50%;color:#806b73;background:#fff;font-size:22px;line-height:1}
+#cc-preview-canvas{display:block;width:100%;height:min(55vh,460px);min-height:240px;border:1px solid #eddbdf;border-radius:13px;background:#f3e8e4;touch-action:pan-y}
+#cc-preview-status{margin:9px 2px 0}
+.cc-preview-button{justify-self:start;min-height:31px;padding:6px 9px;border:1px solid #e3c7ce;border-radius:8px;color:#775966;background:#fff3f4;font-size:10px;font-weight:600}
+.cc-preview-button:hover{border-color:#c58f9f;background:#fcebed}
