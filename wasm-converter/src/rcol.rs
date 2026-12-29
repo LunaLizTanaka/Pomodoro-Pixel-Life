@@ -88,9 +88,12 @@ impl<'a> Rcol<'a> {
         let mut resource_keys = Vec::with_capacity(delayed_count);
         for index in 0..delayed_count {
             let key_at = delayed_start.checked_add(index.checked_mul(16)?)?;
-            let stored_instance = u64::from_le_bytes(data.get(key_at..key_at + 8)?.try_into().ok()?);
+            // ContextData ResourceKey uses the standard ITG layout:
+            // little-endian UInt64 instance, then type and group. Unlike the
+            // special swapped-ITG tables in OBJD, this instance is not rotated.
+            let instance = u64::from_le_bytes(data.get(key_at..key_at + 8)?.try_into().ok()?);
             resource_keys.push(ResourceKey {
-                instance: stored_instance.rotate_left(32),
+                instance,
                 type_id: u32_at(data, key_at + 8),
                 group: u32_at(data, key_at + 12),
             });
@@ -995,7 +998,7 @@ mod malformed_resource_tests {
     }
 
     fn append_test_resource_key(data: &mut Vec<u8>, key: ResourceKey) {
-        data.extend_from_slice(&key.instance.rotate_right(32).to_le_bytes());
+        data.extend_from_slice(&key.instance.to_le_bytes());
         write_u32_vec(data, key.type_id);
         write_u32_vec(data, key.group);
     }
