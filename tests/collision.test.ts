@@ -17,6 +17,14 @@ describe('furniture collision and navigation',()=>{
     expect(isPositionBlocked({x:-2.75,z:1.7})).toBe(false);
   });
 
+
+  it('lets the character cross the former demo-furniture areas in the empty room',()=>{
+    const start={x:-1.85,z:.2};
+    const moved=moveWithFurnitureCollisions(start,{x:0,z:-2},undefined,[]);
+    expect(moved.z).toBeLessThan(-1.5);
+    expect(moved.x).toBeCloseTo(start.x);
+  });
+
   it('blocks only the footprint of furniture that is actually present',()=>{
     expect(isPositionBlocked({x:-1.85,z:-1.58},undefined,[bed])).toBe(true);
     expect(isPositionBlocked({x:-1.85,z:-.14},undefined,[bed])).toBe(false);
