@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="theme-color" content="#f7dde1"/><meta name="description" content="Pomodoro Pixel Life — protótipo de simulação de vida 3D."/>
+<title>Pomodoro Pixel Life</title>
+</head>
+<body>
+<div id="app">
+<header class="topbar">
+ <div class="brand"><span class="brand-mark">✦</span><div><strong>Pomodoro Pixel Life</strong><small>simulação de vida · protótipo 0.1</small></div></div>
+ <div class="world-clock"><span id="day-label">Dia 1</span><strong id="clock-label">08:00</strong></div>
+ <div class="time-controls"><button id="pause-button" class="button button-soft">Pausar</button><button class="speed-button is-active" data-speed="1">1×</button><button class="speed-button" data-speed="2">2×</button><button class="speed-button" data-speed="4">4×</button></div>
+</header>
+<main class="layout">
+<section class="world-panel">
+ <div class="scene-heading"><div><span class="eyebrow">AMBIENTE ATUAL</span><h1>Meu primeiro lar</h1></div><span class="scene-tip">Arraste para girar · scroll para aproximar · clique no chão para andar</span></div>
+ <div class="scene-wrap"><canvas id="world-canvas" aria-label="Cena 3D do cômodo inicial"></canvas><div id="scene-loading" class="scene-loading">Preparando o ambiente 3D…</div><div class="scene-pill"><span class="status-dot"></span> Mundo local</div></div>
+ <div class="scene-footer"><div class="character-summary"><div class="avatar-icon">✧</div><div><strong id="active-character-name">Personagem</strong><small id="character-file-status">Avatar demonstrativo · importe um VRM</small></div></div><div id="feedback" class="feedback" role="status" aria-live="polite">Selecione um móvel para ver as atividades.</div></div>
+</section>
+<aside class="sidebar">
+ <section class="side-card character-card"><div class="card-heading"><div><span class="eyebrow">PERSONAGEM</span><h2>Minha pessoa</h2></div><span class="card-symbol">♡</span></div>
+ <label class="field-label" for="character-select">Biblioteca</label><select id="character-select" class="field-control"><option value="">Personagem demonstrativo</option></select>
+ <label class="field-label" for="character-name">Nome</label><input id="character-name" class="field-control" maxlength="40" value="Personagem"/>
+ <div class="import-grid"><label class="file-button" for="vroid-input">＋ Arquivo .vroid</label><label class="file-button" for="vrm-input">＋ Avatar .vrm</label>
+ <input id="vroid-input" class="visually-hidden" type="file" accept=".vroid,application/octet-stream"/><input id="vrm-input" class="visually-hidden" type="file" accept=".vrm,model/gltf-binary,application/octet-stream"/></div>
+ <p class="helper-text">O .vroid é preservado como arquivo-fonte; o .vrm exportado pelo VRoid Studio é carregado no cenário. Os dois arquivos podem ser associados em etapas separadas.</p>
+ <button id="save-character-button" class="button button-primary button-wide">Salvar / atualizar personagem</button></section>
+ <section class="side-card"><div class="card-heading"><div><span class="eyebrow">ESTADO ATUAL</span><h2>Necessidades</h2></div><span class="card-symbol">☼</span></div><div id="needs-list" class="meter-list"></div></section>
+ <section class="side-card"><div class="card-heading"><div><span class="eyebrow">PROGRESSO</span><h2>Habilidades</h2></div><span class="card-symbol">✧</span></div><div id="skills-list" class="skills-list"></div></section>
+ <section class="side-card interaction-card"><div class="card-heading"><div><span class="eyebrow">INTERAÇÕES</span><h2 id="interaction-title">Escolha um objeto</h2></div><span class="card-symbol">⌁</span></div><p id="interaction-description" class="helper-text">Clique na cama, escrivaninha, cozinha, sofá ou celular para descobrir o que fazer.</p><div id="interaction-actions" class="action-list"></div></section>
+ <section class="side-card save-card"><div class="save-status"><span class="status-dot"></span><span id="save-status-text">Aguardando armazenamento local</span></div><small>Personagens e arquivos ficam neste navegador. Nenhum arquivo é enviado automaticamente a servidores.</small></section>
+</aside>
+</main>
+<footer class="app-footer">Pomodoro Pixel Life · protótipo de desenvolvimento · dados armazenados localmente neste navegador.</footer>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body></html>
