@@ -5,13 +5,14 @@ import {database} from './database';
 import {ACTIVITIES,NEED_META,SKILL_META,advanceActivity,applyActivityEffects,createDefaultCharacter,createDefaultWorld,formatGameTime,restoreWorldAfterReload,startActivity,tickCharacter,tickWorld} from './simulation';
 import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,type FurnitureRuntime,type InteractableObject} from './world';
 import type {LoadedAvatar} from './vrm-loader';
-import type {CharacterRecord,FurnitureInteractionId,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
+import type {CharacterRecord,FurnitureAnchor,FurnitureInteractionId,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
 import {findNearestWalkablePoint,findPathAroundColliders,moveWithFurnitureCollisions,ROOM_WALK_BOUNDS,type Collider2D} from './collision';
-import {clampFurniturePosition,clampFurnitureScale,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
+import {clampFurnitureHeight,clampFurniturePosition,clampFurnitureScale,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
+import {defaultAnchorHeight,getManifestAnchor,getPlacementFootprint,normalizeCcAssetManifest,type CcAssetManifest} from './cc-metadata';
 
 const MAX_FILE_BYTES=100*1024*1024;
 
-interface PlacedFurnitureRuntime { root: THREE.Group; assetId: string; name: string; }
+interface PlacedFurnitureRuntime { root: THREE.Group; model: THREE.Group; assetId: string; name: string; manifest: CcAssetManifest; }
 
 export class GameApp{
  private canvas:HTMLCanvasElement;
@@ -302,8 +303,8 @@ export class GameApp{
  }
 
  private getCurrentColliders():Collider2D[]{
-  // No fixed blockers belong to the empty starter room. Collision footprints
-  // are derived only from models that are actually present in the scene.
+  // Floor collision uses the TS4 placement footprint when present; wall and
+  // ceiling decor never blocks the Sim's walking surface.
   const result:Collider2D[]=[];
   const addCollider=(id:string,root:THREE.Object3D):void=>{
    root.updateMatrixWorld(true);
@@ -314,8 +315,23 @@ export class GameApp{
       max.x-min.x<0.04||max.z-min.z<0.04)return;
    result.push({id,minX:min.x,maxX:max.x,minZ:min.z,maxZ:max.z});
   };
+  const addFootprint=(id:string,root:THREE.Group,footprint:NonNullable<ReturnType<typeof getPlacementFootprint>>):void=>{
+   root.updateMatrixWorld(true);
+   const points=footprint.points.map(([x,z])=>root.localToWorld(new THREE.Vector3(x,0,z)));
+   const xs=points.map(point=>point.x),zs=points.map(point=>point.z);
+   const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+   if(![minX,maxX,minZ,maxZ].every(Number.isFinite)||maxX-minX<0.04||maxZ-minZ<0.04)return;
+   result.push({id,minX,maxX,minZ,maxZ});
+  };
   for(const [id,item] of this.furniture)addCollider('default-'+id,item.root);
-  for(const [id,item] of this.placedFurniture)addCollider('cc-'+id,item.root);
+  for(const [id,item] of this.placedFurniture){
+   const placement=this.world.placedFurniture?.find(candidate=>candidate.id===id);
+   const anchor=placement?.anchor??item.manifest.anchor??'floor';
+   if(anchor!=='floor')continue;
+   const footprint=getPlacementFootprint(item.manifest);
+   if(footprint)addFootprint('cc-'+id,item.root,footprint);
+   else addCollider('cc-'+id,item.root);
+  }
   return result;
  }
 
@@ -327,13 +343,16 @@ export class GameApp{
   this.refreshTargets();
  }
 
- private getFurnitureTargetDimension(name:string):number{
-  const normalized=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  if(/bed|cama/.test(normalized))return 1.9;
-  if(/door|porta/.test(normalized))return 1.9;
-  if(/desk|mesa|cabinet|gabinete|shelf|estante|wardrobe|armario|dresser/.test(normalized))return 1.3;
-  if(/pillow|travesseiro|cushion|almofada|lamp|luminaria|frame|quadro|photo|towel|toalha/.test(normalized))return .78;
-  return 1.12;
+ private applyFurnitureAnchor(model:THREE.Group,anchor:FurnitureAnchor):void{
+  // Keep the source X/Z pivot intact: FTPT and RSLT coordinates are expressed
+  // relative to the object's origin. Only the vertical origin is adapted.
+  model.position.y=0;model.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(model);
+  if(bounds.isEmpty())return;
+  if(anchor==='floor')model.position.y=-bounds.min.y;
+  else if(anchor==='ceiling')model.position.y=-bounds.max.y;
+  else model.position.y=-(bounds.min.y+bounds.max.y)*.5;
+  model.updateMatrixWorld(true);
  }
 
  private async loadPlacedFurnitureRuntime(placement:FurniturePlacement):Promise<boolean>{
@@ -343,39 +362,50 @@ export class GameApp{
   let gltf;
   try{gltf=await this.gltfLoader.loadAsync(objectUrl);}
   finally{URL.revokeObjectURL(objectUrl);}
-  const model=gltf.scene;model.updateMatrixWorld(true);
+  const model=gltf.scene;
   const bounds=new THREE.Box3().setFromObject(model);
   const size=bounds.getSize(new THREE.Vector3());
-  const maxDimension=Math.max(size.x,size.y,size.z);
-  if(!Number.isFinite(maxDimension)||maxDimension<=0)throw new Error('O GLB não contém uma malha com dimensões válidas.');
-  const center=bounds.getCenter(new THREE.Vector3());
-  const scale=this.getFurnitureTargetDimension(record.name)/maxDimension;
-  model.scale.setScalar(scale);
-  model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+  if(![size.x,size.y,size.z].every(Number.isFinite)||Math.max(size.x,size.y,size.z)<=0){
+   throw new Error('O GLB não contém uma malha com dimensões válidas.');
+  }
+  const manifest=normalizeCcAssetManifest(record.manifest);
+  const anchor=placement.anchor??getManifestAnchor(manifest);
+  this.applyFurnitureAnchor(model,anchor);
   model.traverse(object=>{
    if(object instanceof THREE.Mesh){object.castShadow=true;object.receiveShadow=true;}
   });
   const root=new THREE.Group();
-  root.name=placement.name;root.position.set(placement.x,0,placement.z);root.rotation.y=placement.rotation;
+  const y=Number.isFinite(placement.y)?clampFurnitureHeight(placement.y as number):defaultAnchorHeight(anchor);
+  const z=anchor==='wall'&&placement.anchor===undefined?-2.78:placement.z;
+  root.name=placement.name;root.position.set(placement.x,y,z);root.rotation.y=placement.rotation;
   root.scale.setScalar(placement.scale??1);
   root.userData.ccPlacedFurnitureId=placement.id;root.add(model);this.scene.add(root);
-  this.placedFurniture.set(placement.id,{root,assetId:placement.assetId,name:placement.name});
+  this.placedFurniture.set(placement.id,{root,model,assetId:placement.assetId,name:placement.name,manifest});
   return true;
  }
 
  private async placeCcAsset(assetId:string,name:string):Promise<void>{
   if(!this.persistenceReady){this.say('O armazenamento local ainda não está pronto.',true);return;}
   if(this.placedFurniture.size>=100){this.say('O cômodo atingiu o limite de 100 móveis personalizados.',true);return;}
-  const index=this.placedFurniture.size;
-  const slot=clampFurniturePosition(-.95+(index%4)*.62,-.45+(Math.floor(index/4)%4)*.62);
-  const placement:FurniturePlacement={id:crypto.randomUUID(),assetId,name:name.slice(0,180),x:slot.x,z:slot.z,rotation:0,scale:1};
   try{
+   const record=await database.ccAssets.get(assetId);
+   if(!record){this.say('Este modelo não está mais na Biblioteca de CC. Importe ou converta o pacote novamente.',true);return;}
+   const manifest=normalizeCcAssetManifest(record.manifest);
+   const anchor=getManifestAnchor(manifest);
+   const index=this.placedFurniture.size;
+   const slot=clampFurniturePosition(-.95+(index%4)*.62,-.45+(Math.floor(index/4)%4)*.62);
+   const placement:FurniturePlacement={
+    id:crypto.randomUUID(),assetId,name:name.slice(0,180),
+    x:slot.x,z:anchor==='wall'?-2.78:slot.z,rotation:0,scale:1,
+    anchor,y:defaultAnchorHeight(anchor)
+   };
    const loaded=await this.loadPlacedFurnitureRuntime(placement);
    if(!loaded){this.say('Este modelo não está mais na Biblioteca de CC. Importe ou converta o pacote novamente.',true);return;}
    this.world={...this.world,placedFurniture:[...(this.world.placedFurniture??[]),placement],updatedAt:Date.now()};
    this.selectedPlacedFurnitureId=placement.id;
    this.refreshTargets();this.drawRoomFurniture();this.drawActions();
-   await this.saveWorld();this.say(name+' foi colocado no cômodo e salvo neste navegador.');
+   await this.saveWorld();
+   this.say(name+' foi colocado usando a categoria de posicionamento '+anchor+'.');
   }catch(error){this.say('Não foi possível colocar o móvel: '+this.errorText(error),true);}
  }
 
@@ -384,6 +414,9 @@ export class GameApp{
   const controls=this.el<HTMLDivElement>('room-furniture-controls');
   const selectedLabel=this.el<HTMLElement>('room-furniture-selected');
   const interactionSelect=this.el<HTMLSelectElement>('room-furniture-interaction');
+  const anchorSelect=this.el<HTMLSelectElement>('room-furniture-anchor');
+  const heightInput=this.el<HTMLInputElement>('room-furniture-height');
+  const heightValue=this.el<HTMLElement>('room-furniture-height-value');
   const scaleInput=this.el<HTMLInputElement>('room-furniture-scale');
   const scaleValue=this.el<HTMLElement>('room-furniture-scale-value');
   list.replaceChildren();
@@ -400,8 +433,10 @@ export class GameApp{
    card.className='cc-result-item room-furniture-item'+(placement.id===this.selectedPlacedFurnitureId?' is-selected':'');
    const title=document.createElement('strong');title.textContent=placement.name;
    const detail=document.createElement('small');
-   detail.textContent=this.placedFurniture.has(placement.id)
-    ?'Posição: '+placement.x.toFixed(2)+', '+placement.z.toFixed(2)
+   const runtime=this.placedFurniture.get(placement.id);
+   const anchor=placement.anchor??runtime?.manifest.anchor??'floor';
+   detail.textContent=runtime
+    ?'Colocação: '+anchor+' · x '+placement.x.toFixed(2)+' · z '+placement.z.toFixed(2)
     :'Modelo não disponível na biblioteca local.';
    const select=document.createElement('button');select.type='button';select.className='room-furniture-select';
    select.textContent=placement.id===this.selectedPlacedFurnitureId?'Selecionado':'Editar móvel';
@@ -416,6 +451,11 @@ export class GameApp{
   const current=placements.find(item=>item.id===this.selectedPlacedFurnitureId);
   controls.hidden=!current;selectedLabel.textContent=current?current.name:'';
   interactionSelect.value=current?.interaction??'';
+  const selectedRuntime=current?this.placedFurniture.get(current.id):undefined;
+  anchorSelect.value=current?(current.anchor??selectedRuntime?.manifest.anchor??'floor'):'floor';
+  const selectedAnchor=anchorSelect.value as FurnitureAnchor;
+  const height=current?(Number.isFinite(current.y)?current.y:defaultAnchorHeight(selectedAnchor)):0;
+  heightInput.value=String(height);heightValue.textContent=height.toFixed(2);
   const scale=current?.scale??1;
   scaleInput.value=String(scale);scaleValue.textContent=Math.round(scale*100)+'%';
  }
@@ -445,6 +485,37 @@ export class GameApp{
    approach:this.getPlacedApproach(placement)
   }:null;
   this.pendingActivityId=null;
+ }
+
+ private async setSelectedFurnitureAnchor(value:string):Promise<void>{
+  const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
+  const runtime=current?this.placedFurniture.get(current.id):undefined;
+  if(!current||!runtime)return;
+  const allowed: FurnitureAnchor[]=['floor','wall','ceiling','surface'];
+  if(!allowed.includes(value as FurnitureAnchor))return;
+  const anchor=value as FurnitureAnchor;
+  this.applyFurnitureAnchor(runtime.model,anchor);
+  const y=defaultAnchorHeight(anchor);
+  const z=anchor==='wall'?-2.78:current.z;
+  runtime.root.position.set(current.x,y,z);
+  const updated=(this.world.placedFurniture??[]).map(item=>
+   item.id===current.id?{...item,anchor,y,z}:item
+  );
+  await this.saveFurniturePlacements(updated);
+  this.refreshTargets();this.drawActions();
+  this.say('Ponto de colocação atualizado: '+anchor+'. Ajuste a altura para alinhar o objeto.');
+ }
+
+ private setSelectedFurnitureHeight(value:number):void{
+  const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
+  const runtime=current?this.placedFurniture.get(current.id):undefined;
+  if(!current||!runtime)return;
+  const y=clampFurnitureHeight(value);
+  runtime.root.position.y=y;
+  this.el<HTMLElement>('room-furniture-height-value').textContent=y.toFixed(2);
+  void this.saveFurniturePlacements((this.world.placedFurniture??[]).map(item=>
+   item.id===current.id?{...item,y}:item
+  ));
  }
 
  private async setSelectedFurnitureInteraction(value:string):Promise<void>{
@@ -480,8 +551,9 @@ export class GameApp{
   const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
   const runtime=current?this.placedFurniture.get(current.id):undefined;
   if(!current||!runtime)return;
-  const position=clampFurniturePosition(current.x+dx,current.z+dz);
-  runtime.root.position.x=position.x;runtime.root.position.z=position.z;
+  const position=clampFurniturePosition(current.x+dx,current.anchor==='wall'||runtime.manifest.anchor==='wall'?-2.78:current.z+dz);
+  runtime.root.position.x=position.x;
+  if(current.anchor!=='wall'&&runtime.manifest.anchor!=='wall')runtime.root.position.z=position.z;
   void this.saveFurniturePlacements((this.world.placedFurniture??[]).map(item=>
    item.id===current.id?{...item,x:position.x,z:position.z}:item
   ));
