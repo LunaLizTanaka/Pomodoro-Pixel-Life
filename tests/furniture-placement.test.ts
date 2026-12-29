@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampFurniturePosition, normalizeFurniturePlacements, normalizeFurnitureRotation } from '../src/game/furniture-placement';
+import { clampFurniturePosition, clampFurnitureScale, normalizeFurniturePlacements, normalizeFurnitureRotation } from '../src/game/furniture-placement';
 
 describe('furniture placement persistence', () => {
   it('treats older saves without a furniture list as an empty room edit list', () => {
@@ -12,15 +12,19 @@ describe('furniture placement persistence', () => {
   it('normalizes rotations to one full turn', () => {
     expect(normalizeFurnitureRotation(Math.PI * 3)).toBeCloseTo(-Math.PI);
   });
+  it('clamps furniture scale to a usable range', () => {
+    expect(clampFurnitureScale(9)).toBe(2.5);
+    expect(clampFurnitureScale(0.1)).toBe(0.4);
+  });
   it('filters invalid and duplicate records while retaining valid placements', () => {
     const result = normalizeFurniturePlacements([
-      { id: 'one', assetId: 'asset-a', name: 'Cama', x: 1, z: 2, rotation: 0 },
+      { id: 'one', assetId: 'asset-a', name: 'Cama', x: 1, z: 2, rotation: 0, scale: 1.4, interaction: 'bed' },
       { id: 'one', assetId: 'asset-b', name: 'Duplicado', x: 0, z: 0, rotation: 0 },
       { id: 'bad', assetId: '', name: 'Inválido', x: 0, z: 0, rotation: 0 },
       { id: 'two', assetId: 'asset-c', name: 'Estante', x: 99, z: 0, rotation: Math.PI * 4 }
     ]);
     expect(result).toHaveLength(2);
-    expect(result[0].name).toBe('Cama');
-    expect(result[1]).toMatchObject({ x: 3.15, rotation: 0 });
+    expect(result[0]).toMatchObject({ name: 'Cama', scale: 1.4, interaction: 'bed' });
+    expect(result[1]).toMatchObject({ x: 3.15, rotation: 0, scale: 1 });
   });
 });

@@ -71,3 +71,7 @@
 .room-furniture-transform-controls .room-furniture-remove{grid-column:1/-1;color:#9b5361;background:#fff8f7}
 .room-furniture-item.is-selected{border-color:#c58f9f;background:#f9edf0}
 .room-furniture-select{justify-self:start;min-height:29px;padding:5px 8px;border:1px solid #e3c7ce;border-radius:8px;color:#775966;background:white;font-size:9px;font-weight:600}
+
+.room-furniture-scale{display:grid;grid-template-columns:minmax(0,1fr) 42px;align-items:center;gap:8px}
+.room-furniture-scale input{width:100%;accent-color:#b77f91}
+.room-furniture-scale small{text-align:right;font-variant-numeric:tabular-nums}

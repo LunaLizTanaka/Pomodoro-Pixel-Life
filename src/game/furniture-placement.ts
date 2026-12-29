@@ -11,6 +11,10 @@ export function normalizeFurnitureRotation(rotation: number): number {
   return ((rotation + Math.PI) % fullTurn + fullTurn) % fullTurn - Math.PI;
 }
 
+export function clampFurnitureScale(scale: number): number {
+  return Math.max(0.4, Math.min(2.5, scale));
+}
+
 /** Accepts older saves with no furniture list and filters invalid stored entries. */
 export function normalizeFurniturePlacements(value: unknown): FurniturePlacement[] {
   if (!Array.isArray(value)) return [];
@@ -24,10 +28,15 @@ export function normalizeFurniturePlacements(value: unknown): FurniturePlacement
         typeof item.name !== 'string' || !Number.isFinite(item.x) ||
         !Number.isFinite(item.z) || !Number.isFinite(item.rotation) || seen.has(item.id)) continue;
     const position = clampFurniturePosition(item.x as number, item.z as number);
+    const validInteractions = ['bed', 'desk', 'kitchen', 'sofa', 'phone', 'bathroom', 'plant'];
+    const interaction = typeof item.interaction === 'string' && validInteractions.includes(item.interaction)
+      ? item.interaction as FurniturePlacement['interaction'] : undefined;
     result.push({
       id: item.id, assetId: item.assetId, name: item.name.slice(0, 180),
       x: position.x, z: position.z,
-      rotation: normalizeFurnitureRotation(item.rotation as number)
+      rotation: normalizeFurnitureRotation(item.rotation as number),
+      scale: clampFurnitureScale(Number.isFinite(item.scale) ? item.scale as number : 1),
+      ...(interaction ? { interaction } : {})
     });
     seen.add(item.id);
   }

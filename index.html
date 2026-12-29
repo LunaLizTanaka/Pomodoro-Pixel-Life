@@ -44,6 +44,22 @@
   <div id="room-furniture-list" class="cc-import-results" aria-live="polite"><small class="helper-text">Nenhum móvel personalizado colocado.</small></div>
   <div id="room-furniture-controls" class="room-furniture-controls" hidden>
    <strong id="room-furniture-selected" class="room-furniture-selected"></strong>
+   <label class="field-label" for="room-furniture-interaction">Tipo de interação</label>
+   <select id="room-furniture-interaction" class="field-control">
+    <option value="">Somente decoração</option>
+    <option value="bed">Cama · dormir</option>
+    <option value="desk">Escrivaninha · estudar / desenhar</option>
+    <option value="kitchen">Cozinha · preparar lanche</option>
+    <option value="sofa">Sofá · relaxar</option>
+    <option value="phone">Celular / mesa · conversar / música</option>
+    <option value="bathroom">Banheiro · tomar banho</option>
+    <option value="plant">Planta · jardinagem</option>
+   </select>
+   <label class="field-label" for="room-furniture-scale">Escala do modelo</label>
+   <div class="room-furniture-scale">
+    <input id="room-furniture-scale" type="range" min="0.4" max="2.5" step="0.1" value="1"/>
+    <small id="room-furniture-scale-value" class="helper-text">100%</small>
+   </div>
    <div class="room-furniture-move-controls">
     <button type="button" data-room-dx="0" data-room-dz="-0.25" aria-label="Mover para cima">↑</button>
     <button type="button" data-room-dx="-0.25" data-room-dz="0" aria-label="Mover para a esquerda">←</button>

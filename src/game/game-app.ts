@@ -5,9 +5,9 @@ import {database} from './database';
 import {ACTIVITIES,NEED_META,SKILL_META,advanceActivity,applyActivityEffects,createDefaultCharacter,createDefaultWorld,formatGameTime,startActivity,tickCharacter,tickWorld} from './simulation';
 import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,type FurnitureRuntime,type InteractableObject} from './world';
 import {loadVrmAvatar,type LoadedAvatar} from './vrm-loader';
-import type {CharacterRecord,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
+import type {CharacterRecord,FurnitureInteractionId,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
 import {findNearestWalkablePoint,isPositionBlocked,moveWithFurnitureCollisions,ROOM_COLLIDERS,type Collider2D} from './collision';
-import {clampFurniturePosition,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
+import {clampFurniturePosition,clampFurnitureScale,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
 
 const MAX_FILE_BYTES=100*1024*1024;
 
@@ -117,6 +117,12 @@ export class GameApp{
    button.addEventListener('click',()=>this.rotateSelectedFurniture(Number(button.dataset.roomRotate)||0));
   });
   this.el('room-furniture-remove').addEventListener('click',()=>void this.removeSelectedFurniture());
+  this.el<HTMLSelectElement>('room-furniture-interaction').addEventListener('change',event=>
+   void this.setSelectedFurnitureInteraction((event.currentTarget as HTMLSelectElement).value)
+  );
+  this.el<HTMLInputElement>('room-furniture-scale').addEventListener('change',event=>
+   this.scaleSelectedFurniture(Number((event.currentTarget as HTMLInputElement).value))
+  );
   this.el<HTMLSelectElement>('character-select').addEventListener('change',event=>{
    const id=(event.currentTarget as HTMLSelectElement).value;if(id)void this.selectCharacter(id);
   });
@@ -149,10 +155,13 @@ export class GameApp{
   if(hit){
    const placedId=this.getPlacedFurnitureId(hit.object);
    if(placedId){
-    this.selectedPlacedFurnitureId=placedId;
-    this.selected=null;this.pendingActivityId=null;
+    const placement=this.world.placedFurniture?.find(item=>item.id===placedId);
+    if(!placement)return;
+    this.selectPlacedFurniture(placement);
     this.drawActions();this.drawRoomFurniture();
-    this.say('Móvel personalizado selecionado. Use os controles de edição na lateral.');
+    this.say(placement.interaction
+     ?placement.name+' selecionado. Escolha uma ação ou edite o móvel na lateral.'
+     :'Móvel personalizado selecionado. Configure uma interação ou edite o móvel na lateral.');
     return;
    }
    const id=this.getInteraction(hit.object);if(!id)return;
@@ -254,6 +263,7 @@ export class GameApp{
   });
   const root=new THREE.Group();
   root.name=placement.name;root.position.set(placement.x,0,placement.z);root.rotation.y=placement.rotation;
+  root.scale.setScalar(placement.scale??1);
   root.userData.ccPlacedFurnitureId=placement.id;root.add(model);this.scene.add(root);
   this.placedFurniture.set(placement.id,{root,assetId:placement.assetId,name:placement.name});
   return true;
@@ -264,7 +274,7 @@ export class GameApp{
   if(this.placedFurniture.size>=100){this.say('O cômodo atingiu o limite de 100 móveis personalizados.',true);return;}
   const index=this.placedFurniture.size;
   const slot=clampFurniturePosition(-.95+(index%4)*.62,-.45+(Math.floor(index/4)%4)*.62);
-  const placement:FurniturePlacement={id:crypto.randomUUID(),assetId,name:name.slice(0,180),x:slot.x,z:slot.z,rotation:0};
+  const placement:FurniturePlacement={id:crypto.randomUUID(),assetId,name:name.slice(0,180),x:slot.x,z:slot.z,rotation:0,scale:1};
   try{
    const loaded=await this.loadPlacedFurnitureRuntime(placement);
    if(!loaded){this.say('Este modelo não está mais na Biblioteca de CC. Importe ou converta o pacote novamente.',true);return;}
@@ -279,6 +289,9 @@ export class GameApp{
   const list=this.el<HTMLDivElement>('room-furniture-list');
   const controls=this.el<HTMLDivElement>('room-furniture-controls');
   const selectedLabel=this.el<HTMLElement>('room-furniture-selected');
+  const interactionSelect=this.el<HTMLSelectElement>('room-furniture-interaction');
+  const scaleInput=this.el<HTMLInputElement>('room-furniture-scale');
+  const scaleValue=this.el<HTMLElement>('room-furniture-scale-value');
   list.replaceChildren();
   const placements=this.world.placedFurniture??[];
   if(placements.length===0){
@@ -296,18 +309,72 @@ export class GameApp{
    const select=document.createElement('button');select.type='button';select.className='room-furniture-select';
    select.textContent=placement.id===this.selectedPlacedFurnitureId?'Selecionado':'Editar móvel';
    select.addEventListener('click',()=>{
-    this.selectedPlacedFurnitureId=placement.id;this.selected=null;
+    this.selectPlacedFurniture(placement);
     this.drawRoomFurniture();this.drawActions();
    });
    card.append(title,detail,select);list.append(card);
   }
   const current=placements.find(item=>item.id===this.selectedPlacedFurnitureId);
   controls.hidden=!current;selectedLabel.textContent=current?current.name:'';
+  interactionSelect.value=current?.interaction??'';
+  const scale=current?.scale??1;
+  scaleInput.value=String(scale);scaleValue.textContent=Math.round(scale*100)+'%';
  }
 
  private async saveFurniturePlacements(placements:FurniturePlacement[]):Promise<void>{
   this.world={...this.world,placedFurniture:normalizeFurniturePlacements(placements),updatedAt:Date.now()};
   this.drawRoomFurniture();await this.saveWorld();
+ }
+
+ private getPlacedApproach(placement:FurniturePlacement):[number,number]{
+  const runtime=this.placedFurniture.get(placement.id);
+  if(!runtime)return [placement.x,Math.min(2.55,placement.z+.55)];
+  runtime.root.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(runtime.root);
+  return [
+   THREE.MathUtils.clamp(bounds.getCenter(new THREE.Vector3()).x,-3.1,3.1),
+   THREE.MathUtils.clamp(bounds.max.z+.38,-2.6,2.6)
+  ];
+ }
+
+ private selectPlacedFurniture(placement:FurniturePlacement):void{
+  this.selectedPlacedFurnitureId=placement.id;
+  this.selected=placement.interaction?{
+   ...INTERACTABLES[placement.interaction],
+   title:placement.name,
+   description:INTERACTABLES[placement.interaction].description+' Interação atribuída a este móvel personalizado.',
+   approach:this.getPlacedApproach(placement)
+  }:null;
+  this.pendingActivityId=null;
+ }
+
+ private async setSelectedFurnitureInteraction(value:string):Promise<void>{
+  const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
+  if(!current)return;
+  const interaction=value&&value in INTERACTABLES?value as FurnitureInteractionId:undefined;
+  const updated=(this.world.placedFurniture??[]).map(item=>{
+   if(item.id!==current.id)return item;
+   const next={...item};
+   if(interaction)next.interaction=interaction;
+   else delete next.interaction;
+   return next;
+  });
+  const selected=updated.find(item=>item.id===current.id);
+  if(selected)this.selectPlacedFurniture(selected);
+  await this.saveFurniturePlacements(updated);this.drawActions();
+  this.say(interaction?'Interação do móvel atualizada.':'Móvel definido como decoração.');
+ }
+
+ private scaleSelectedFurniture(value:number):void{
+  const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
+  if(!current)return;
+  const scale=clampFurnitureScale(value);
+  const runtime=this.placedFurniture.get(current.id);
+  if(runtime)runtime.root.scale.setScalar(scale);
+  this.el<HTMLElement>('room-furniture-scale-value').textContent=Math.round(scale*100)+'%';
+  void this.saveFurniturePlacements((this.world.placedFurniture??[]).map(item=>
+   item.id===current.id?{...item,scale}:item
+  ));
  }
 
  private moveSelectedFurniture(dx:number,dz:number):void{
@@ -347,8 +414,9 @@ export class GameApp{
    });
    this.placedFurniture.delete(id);
   }
-  this.selectedPlacedFurnitureId=null;this.refreshTargets();
+  this.selectedPlacedFurnitureId=null;this.selected=null;this.refreshTargets();
   await this.saveFurniturePlacements((this.world.placedFurniture??[]).filter(item=>item.id!==id));
+  this.drawActions();
   this.say('Móvel removido do cômodo. O modelo continua salvo na Biblioteca de CC.');
  }
 

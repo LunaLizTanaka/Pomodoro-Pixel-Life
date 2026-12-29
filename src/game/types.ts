@@ -9,8 +9,10 @@ export interface CharacterRecord {
   needs: NeedState; skills: SkillsState;
 }
 export interface ActivityProgress { id: string; remainingMinutes: number; totalMinutes: number; }
+export type FurnitureInteractionId = 'bed' | 'desk' | 'kitchen' | 'sofa' | 'phone' | 'bathroom' | 'plant';
 export interface FurniturePlacement {
   id: string; assetId: string; name: string; x: number; z: number; rotation: number;
+  scale?: number; interaction?: FurnitureInteractionId;
 }
 export interface WorldState {
   placedFurniture?: FurniturePlacement[];
