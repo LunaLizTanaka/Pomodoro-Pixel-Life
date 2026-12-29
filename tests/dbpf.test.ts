@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { scanDbpfPackage } from '../src/game/dbpf';
-import { scanCcFiles } from '../src/game/cc-library';
+import { readCcPackageBytes, scanCcFiles } from '../src/game/cc-library';
 
 function makePackage(options: { flags?: number; constantType?: number; type?: number } = {}): ArrayBuffer {
   const flags = options.flags ?? 0;
@@ -122,14 +122,33 @@ describe('ZIP package inventory', () => {
     const archive = makeStoredZip('Furniture/fixture.package', makePackage());
     const file = new File([archive], 'fixture.zip', { type: 'application/zip' });
     const progress: Array<{ fileName: string; index: number; total: number }> = [];
-    const result = await scanCcFiles([file], item => progress.push(item));
+    const sources: Array<{ sourceId: string; entryIndex?: number; packageName?: string }> = [];
+    const result = await scanCcFiles(
+      [file],
+      item => progress.push(item),
+      (sourceId, _sourceFile, entryIndex, packageName) => sources.push({ sourceId, entryIndex, packageName })
+    );
     expect(progress).toEqual([{ fileName: 'fixture.zip', index: 1, total: 1 }]);
     expect(result.errors).toHaveLength(0);
     expect(result.summaries).toHaveLength(1);
     expect(result.summaries[0].fileName).toBe('Furniture/fixture.package');
     expect(result.summaries[0].meshResourceCount).toBe(1);
+    expect(sources).toEqual([{
+      sourceId: 'file-0-entry-0',
+      entryIndex: 0,
+      packageName: 'Furniture/fixture.package'
+    }]);
+
+    const reopened = await readCcPackageBytes(file, 0);
+    expect(scanDbpfPackage(reopened).resourceCount).toBe(1);
   });
-  it('reports invalid ZIP files instead of treating them as packages', async () => {
+
+  it('reopens an individual .package without a ZIP entry index', async () => {
+    const file = new File([makePackage()], 'loose.package');
+    const bytes = await readCcPackageBytes(file);
+    expect(scanDbpfPackage(bytes).resourceCount).toBe(1);
+  });
+\n  it('reports invalid ZIP files instead of treating them as packages', async () => {
     const file = new File([new Uint8Array([1, 2, 3])], 'broken.zip');
     const result = await scanCcFiles([file]);
     expect(result.summaries).toHaveLength(0);
