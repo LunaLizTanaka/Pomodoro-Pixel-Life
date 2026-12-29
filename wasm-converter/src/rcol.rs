@@ -610,6 +610,12 @@ fn read_mesh_list(
     seen: &mut Vec<(u32, u32, u32, u32)>,
 ) {
     let count = u32_at(chunk, 8) as usize;
+    #[cfg(test)]
+    let debug_meshes = meshes.is_empty();
+    #[cfg(test)]
+    if debug_meshes {
+        eprintln!("RCOL MESH DEBUG base={} chunk_len={} mesh_count={}", base, chunk.len(), count);
+    }
     let mut at = 12usize;
     let palette = diffuse_palette(rcol);
 
@@ -627,6 +633,8 @@ fn read_mesh_list(
         // Mesh records carry the primitive/mesh flags and per-buffer ranges
         // after the four resource references.
         if entry.len() < 48 {
+            #[cfg(test)]
+            if debug_meshes { eprintln!("RCOL MESH SKIP short entry len={}", entry.len()); }
             continue;
         }
 
@@ -652,6 +660,8 @@ fn read_mesh_list(
         let primitive_count = u32_at(entry, 44) as usize;
         if vertex_count == 0 || vertex_count > MAX_VERTICES_PER_MESH ||
             primitive_count == 0 || primitive_count > MAX_INDICES_PER_MESH {
+            #[cfg(test)]
+            if debug_meshes { eprintln!("RCOL MESH SKIP invalid counts vertices={} primitives={}", vertex_count, primitive_count); }
             continue;
         }
 
@@ -662,6 +672,8 @@ fn read_mesh_list(
             vertex_offset as u32,
         );
         if seen.contains(&signature) {
+            #[cfg(test)]
+            if debug_meshes { eprintln!("RCOL MESH SKIP duplicate signature"); }
             continue;
         }
         seen.push(signature);
@@ -670,6 +682,11 @@ fn read_mesh_list(
             || rcol.tag(i_vbuf) != Some(b"VBUF")
             || rcol.tag(i_ibuf) != Some(b"IBUF")
         {
+            #[cfg(test)]
+            if debug_meshes {
+                let tag = |index| rcol.tag(index).map(|v| String::from_utf8_lossy(v).into_owned());
+                eprintln!("RCOL MESH SKIP tags VRTF={:?} VBUF={:?} IBUF={:?}", tag(i_vrtf), tag(i_vbuf), tag(i_ibuf));
+            }
             continue;
         }
         let (Some(vrtf), Some(vbuf), Some(ibuf)) =
@@ -678,10 +695,14 @@ fn read_mesh_list(
             continue;
         };
         let Some((stride, elements)) = parse_vrtf(vrtf) else {
+            #[cfg(test)]
+            if debug_meshes { eprintln!("RCOL MESH SKIP VRTF parse failed len={}", vrtf.len()); }
             continue;
         };
         let Some(vertices) = parse_vbuf(vbuf, stride, &elements, vertex_offset, vertex_count)
         else {
+            #[cfg(test)]
+            if debug_meshes { eprintln!("RCOL MESH SKIP VBUF parse failed len={} stride={} vertex_offset={} vertex_count={} elements={:?}", vbuf.len(), stride, vertex_offset, vertex_count, elements); }
             continue;
         };
         let mut indices = parse_ibuf(ibuf, index_offset, primitive_count, primitive_type);
@@ -689,6 +710,8 @@ fn read_mesh_list(
         // Dropping isolated out-of-range indices changes triangle topology and
         // creates long, misleading faces. Reject the malformed mesh instead.
         if indices.is_empty() || indices.len() % 3 != 0 || indices.iter().any(|&value| value >= limit) {
+            #[cfg(test)]
+            if debug_meshes { eprintln!("RCOL MESH SKIP indices len={} indices={:?} vertices={} primitive_type={} primitive_count={} index_offset={}", indices.len(), indices.iter().take(12).collect::<Vec<_>>(), limit, primitive_type, primitive_count, index_offset); }
             continue;
         }
 
