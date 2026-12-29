@@ -15,7 +15,10 @@ export const ACTIVITIES: Record<string,ActivityDefinition> = {
   draw:{id:'draw',label:'Desenhar',duration:45,effects:{energy:-4,fun:12,comfort:2},skillRewards:{creativity:30},feedback:'Desenho concluído. Criatividade recebeu experiência.'},
   snack:{id:'snack',label:'Fazer um lanche',duration:30,effects:{hunger:32,energy:4,hygiene:-1},skillRewards:{cooking:8},feedback:'Lanche preparado. Fome reduzida e culinária praticada.'},
   relax:{id:'relax',label:'Relaxar no sofá',duration:40,effects:{energy:8,fun:18,comfort:14},feedback:'Você descansou. Diversão e conforto aumentaram.'},
-  chat:{id:'chat',label:'Conversar por mensagem',duration:25,effects:{social:20,fun:5,energy:-2},skillRewards:{charisma:8},feedback:'A conversa ajudou a melhorar a socialização.'}
+  chat:{id:'chat',label:'Conversar por mensagem',duration:25,effects:{social:20,fun:5,energy:-2},skillRewards:{charisma:8},feedback:'A conversa ajudou a melhorar a socialização.'},
+  shower:{id:'shower',label:'Tomar banho',duration:25,effects:{hygiene:42,comfort:4,energy:-2},feedback:'Banho concluído. Higiene e conforto melhoraram.'},
+  garden:{id:'garden',label:'Cuidar da planta',duration:35,effects:{fun:8,comfort:6,energy:-2},skillRewards:{gardening:18},feedback:'Você cuidou da planta e praticou jardinagem.'},
+  music:{id:'music',label:'Ouvir música',duration:35,effects:{fun:17,social:2},skillRewards:{music:15},feedback:'Sessão de música concluída. Diversão e habilidade musical aumentaram.'}
 };
 const DRAIN: NeedState = {hunger:-0.012,energy:-0.008,hygiene:-0.004,fun:-0.006,social:-0.003,comfort:-0.002};
 export function createDefaultNeeds(): NeedState { return {hunger:82,energy:86,hygiene:90,fun:72,social:68,comfort:88}; }
