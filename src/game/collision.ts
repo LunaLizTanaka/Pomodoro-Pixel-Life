@@ -348,7 +348,9 @@ export function findPathAroundColliders(
   let currentPoint = rawPoints[0];
   let cursor = 1;
   while (cursor < rawPoints.length) {
-    let furthest = cursor;
+    // Do not assume even the first grid edge is valid: the nearest walkable
+    // grid node may sit across a narrow collider from the exact start point.
+    let furthest = -1;
     for (let candidate = rawPoints.length - 1; candidate >= cursor; candidate -= 1) {
       if (segmentIsWalkable(currentPoint, rawPoints[candidate], radius, colliders, bounds)) {
         furthest = candidate;
