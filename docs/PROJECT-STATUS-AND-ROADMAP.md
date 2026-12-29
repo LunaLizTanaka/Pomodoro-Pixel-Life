@@ -162,6 +162,27 @@ Não embutir o aplicativo Tauri/Windows no projeto. Avaliar a extração do núc
 - Medir uso de memória e tempo de conversão.
 - Aceite: erros são informativos, a interface não trava e os originais permanecem intactos.
 
+### 5.1. Implementação inicial do inventário no navegador — 2026-12-29
+
+Implementado na branch feat/life-sim-browser-mvp:
+- src/game/dbpf.ts lê cabeçalho e índice DBPF v2, valida limites e lista tipo, grupo, instance, tamanhos e marcador de compressão. Não descompacta recursos e não converte meshes.
+- src/game/cc-library.ts aceita arquivos .package e .zip; lê entradas ZIP stored ou deflate, verifica CRC32, valida diretório central/cabeçalho local e impõe limites de tamanho e quantidade.
+- Painel Biblioteca de CC adicionado à interface. Os arquivos são lidos no navegador; não são enviados a servidor nem commitados no repositório.
+- Testes automatizados cobrem índice DBPF, campos constantes, arquivos inválidos e pacote dentro de ZIP.
+
+Inspeção independente dos anexos recebidos (cópias locais, sem upload ao GitHub):
+- Os dois arquivos 三色堇.zip possuem SHA-256 idêntico; contam como uma coleção.
+- 猫猫系列CC.zip contém 17 arquivos .package; 三色堇.zip contém 8.
+- Somando os quatro .package individuais e as duas coleções únicas: 29 pacotes.
+- A inspeção independente identificou DBPF 2.1 nos 29 pacotes, com 2.151 recursos no total, incluindo 109 MODL/MLOD e 476 IMG.
+- Essa contagem confirma índices e recursos de modelo/textura; não comprova que todos convertam corretamente.
+
+Limitações desta primeira fatia:
+- Ainda não há conversão de MODL/MLOD/RCOL/IMG para GLB, prévia 3D, seleção de recolorações, persistência dos modelos no IndexedDB ou integração dos móveis na sala.
+- O leitor de índice é síncrono e o ZIP é descompactado no fluxo da interface; mover o trabalho pesado para Web Worker é necessário antes de processar lotes grandes em celulares.
+- ZIP64, ZIP criptografado, DBPF v1 (The Sims 2) e métodos ZIP diferentes de stored/deflate ainda não são suportados.
+- A contagem feita por script nos anexos é distinta dos testes de unidade; a importação dos arquivos originais pela interface ainda precisa de validação visual.
+
 ## 6. Animações e movimentação da personagem — prioridade pendente
 
 Objetivo: a personagem deve caminhar visivelmente e executar animações correspondentes às ações, não deslizar pelo cômodo em pose parada.
@@ -191,8 +212,8 @@ Critérios de aceite:
 | P0 | Manter trabalho na branch de funcionalidade e preservar `main` | Regra ativa |
 | P0 | Corrigir caminhada visível e controlador de animação do avatar | Planejado |
 | P0 | Validar e integrar os CC enviados pela usuária | Aguardando pipeline |
-| P0 | Criar prova de conceito do parser PACKAGE no navegador | Planejado |
-| P1 | Biblioteca de CC com importação PACKAGE/ZIP, prévia e GLB | Planejado |
+| P0 | Criar prova de conceito do parser PACKAGE no navegador | Leitor DBPF v2 e inventário ZIP implementados; conversão pendente |
+| P1 | Biblioteca de CC com importação PACKAGE/ZIP, prévia e GLB | Painel de inventário implementado; prévia e GLB pendentes |
 | P1 | Substituir os móveis provisórios por CC autorizados escolhidos pela usuária | Planejado |
 | P1 | Colisões e pontos de interação derivados/ajustados para cada móvel | Parcial |
 | P1 | Pathfinding ao redor dos móveis | Planejado |
