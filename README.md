@@ -1,1 +1,45 @@
-# Pomodoro-Pixel-Life
+# Pomodoro Pixel Life
+
+Protótipo de um life simulation 3D para navegador. Esta branch inicia o runtime jogável; ainda não é a versão completa do jogo.
+
+## Requisitos e execução
+
+- Node.js 22.12 ou superior.
+- Navegador moderno com WebGL2.
+
+Na raiz do projeto, execute `npm install` e depois `npm run dev`.
+
+## Validação e build
+
+- `npm run typecheck`
+- `npm test`
+- `npm run build`
+
+## Funcionalidades deste protótipo
+
+- Cômodo residencial 3D, câmera orbital, zoom e seleção de móveis.
+- Movimento básico do personagem ao clicar no chão ou em um objeto.
+- Importação de avatar VRM por @pixiv/three-vrm.
+- Associação e preservação local do arquivo .vroid original; o .vroid não é interpretado pelo runtime.
+- IndexedDB gerenciado por Dexie para personagens, arquivos e estado do mundo.
+- Necessidades, habilidades, relógio, passagem de dias, pausa e velocidades 1×/2×/4×.
+- Atividades com duração simulada, progresso, cancelamento e efeitos aplicados ao concluir.
+
+## Importar personagem do VRoid
+
+1. Selecione o arquivo .vroid para preservá-lo como projeto-fonte.
+2. Exporte o avatar como .vrm no VRoid Studio.
+3. Selecione o .vrm para renderizar o personagem.
+4. Salve ou atualize o personagem. Os dois arquivos podem ser associados em etapas separadas.
+
+## Limitações conhecidas
+
+- Personagem demonstrativo é geometria provisória.
+- Ainda não há mapeamento de animações VRM para caminhar, sentar, estudar ou dormir.
+- Movimentação básica, sem navmesh, pathfinding ou colisões completas.
+- Ainda não há autonomia de NPCs, relacionamentos, economia, criador de roupas ou sincronização entre dispositivos.
+- Cenário usa materiais e geometrias provisórias; testes visuais em vários dispositivos permanecem pendentes.
+
+Arquivos importados permanecem no IndexedDB deste navegador. Nenhum .vroid ou .vrm é enviado automaticamente a servidores ou ao GitHub. Faça cópias de segurança dos projetos importantes separadamente.
+
+Veja `docs/THIRD-PARTY-SYSTEMS.md` e `THIRD_PARTY_NOTICES.md` para as bibliotecas e licenças.
