@@ -4,7 +4,7 @@
 //! decompressed. The browser converter intentionally supports DBPF v2 only;
 //! DBPF v1 (The Sims 2) is rejected explicitly.
 
-use std::io::{Read, Take};
+use std::io::Read;
 
 pub const TYPE_IMG: u32 = 0x00B2D882;
 pub const TYPE_MODL: u32 = 0x01661233;
@@ -25,6 +25,7 @@ const MAX_INDEX_SIZE: usize = 32 * 1024 * 1024;
 const MAX_RESOURCE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TOTAL_RESOURCE_BYTES: usize = 160 * 1024 * 1024;
 
+#[derive(Debug)]
 pub struct Resource {
     pub kind: u32,
     pub group: u32,
@@ -32,6 +33,7 @@ pub struct Resource {
     pub data: Vec<u8>,
 }
 
+#[derive(Debug)]
 pub struct Package {
     pub resources: Vec<Resource>,
     /// Set when an entry advertises RefPack, which is used by Sims 3.
