@@ -1,58 +1,39 @@
 # Biblioteca 3D do Guarda-Roupa
 
-Esta pasta será o catálogo central de modelos e peças 3D que o editor poderá listar no guarda-roupa. Os modelos devem ser arquivos locais do projeto (GLB/glTF preferencialmente; VRM para avatares completos) acompanhados de licença e metadados.
+Esta pasta será o catálogo central de modelos e peças 3D que o editor poderá listar no guarda-roupa. Preferir GLB/glTF para runtime no navegador e VRM para avatares completos quando adequado.
 
 ## Estrutura planejada
 
-- `characters/`: avatares completos usados para testes de importação/visualização, não como roupas.
+- `characters/`: avatares completos para testes de importação/visualização; não são roupas.
 - `bases/`: corpos e cabeças-base.
 - `hair/`: cabelos e peças de cabelo.
 - `clothing/tops/`, `bottoms/`, `dresses/`, `outerwear/`, `shoes/`: peças vestíveis.
 - `accessories/`: chapéus, orelhas, joias, bolsas etc.
 - `materials/`: materiais e texturas.
-- `manifests/`: catálogo JSON que o guarda-roupa poderá ler.
+- `manifests/`: catálogo JSON lido pelo guarda-roupa.
 
-## Prioridade artística corrigida (decisão do usuário)
+## Nova direção artística
 
-A biblioteca de produção deve priorizar assets de anime 3D compatíveis com as referências fornecidas: rosto delicado, olhos grandes detalhados, cabelo em mechas volumosas e roupas anime elaboradas. Modelos realistas, low-poly ou com estética incompatível não devem ser tratados como candidatos visuais para os personagens finais.
+Pesquisar modelos originais de VTubers 3D e personagens anime 3D com qualidade visual próxima ao acabamento de Genshin Impact: rostos detalhados, olhos expressivos, cabelo em mechas volumosas, roupas elaboradas, acessórios e materiais toon/NPR.
 
-VRoid Studio e modelos VRM de estética anime são referências de fluxo de criação e formato, mas cada modelo/peça precisa ter licença individual verificada. A compatibilidade técnica com VRM não garante qualidade visual nem autorização de redistribuição.
-
-Quaternius foi removido da seleção e do catálogo por não corresponder à direção artística. Não usar nem instalar esses modelos.
-
-## Recursos encontrados para avaliação técnica (não aprovados como visual final)
-
-| Recurso | Categoria | Licença declarada | Uso no projeto |
-|---|---|---|---|
-| Broadside — 50 Free 3D Anime Characters | Avatares completos de teste | CC0 1.0 | Testar importação GLB/VRM, rig humanoide e expressões; não são roupas nem bases modulares |
-| Quaternius — Universal Base Characters | Corpos-base humanoides | CC0 1.0 | Base técnica/compatibilidade de rig; estilo visual diferente da meta anime |
-| Quaternius — Modular Character Outfits Fantasy | Roupas modulares | CC0 1.0 | Biblioteca técnica de vestuário intercambiável; adaptar/avaliar proporções e clipping |
-| VRoid Studio sample models | Avatares de exemplo | CC0 para os samples identificados na documentação oficial | Testes de VRM e referência anime; verificar cada arquivo/sample |
+Genshin Impact é apenas referência visual. Não incorporar modelos oficiais extraídos do jogo nem fan models de personagens protegidos sem autorização adequada. Não usar modelos da seleção anterior como candidatos ou substitutos.
 
 ## Política de importação
 
-1. Baixar o pacote apenas da página oficial do autor.
-2. Manter o README/licença original junto aos arquivos.
-3. Preferir GLB/glTF para runtime no navegador; manter VRM para testes de avatar quando necessário.
-4. Testar cada peça no corpo/rig compatível e verificar clipping, pesos, escala e texturas.
-5. Registrar autor, URL, licença, data de verificação, formato e versão no manifesto.
-6. Não importar modelos oficiais extraídos de Genshin Impact, Honkai: Star Rail ou outros jogos comerciais.
-7. Não tratar avatar completo como roupa modular. Peças de vestuário precisam ser separadas e compatíveis com o rig/corpo.
+1. Verificar a página exata do modelo e garantir que a imagem apresentada corresponda ao arquivo anunciado.
+2. Confirmar licença de modelo, texturas, rig, animações e dependências separadamente.
+3. Confirmar que a licença permite uso no jogo, modificação e redistribuição necessárias.
+4. Baixar somente após aprovação explícita do usuário.
+5. Manter licença/README original junto dos arquivos.
+6. Testar rig, escala, materiais, expressões, clipping e desempenho.
+7. Não tratar avatar completo como roupa modular; peças vestíveis precisam ser separadas e compatíveis com o corpo/rig.
 
 ## Estado atual
 
-O catálogo e a estrutura lógica foram preparados. **Os arquivos binários dos modelos ainda não foram baixados nem colocados nesta pasta.** O ambiente de edição disponível nesta sessão não oferece uma transferência binária externa confiável para baixar pacotes grandes e enviá-los ao GitHub.  Não marcar nenhum asset como instalado até que o arquivo real esteja no repositório e seja validado.
+A lista antiga de candidatos foi removida. O manifesto foi zerado para não carregar modelos rejeitados. Nenhum binário foi baixado ou instalado.
 
-## Próxima etapa de integração
+O guarda-roupa deve listar como instalados somente itens com `status: "installed"` e caminho local validado. Itens externos não devem aparecer como se já estivessem no projeto.
 
-Implementar o leitor de `manifests/wardrobe-assets.json` no editor. O guarda-roupa deve apresentar somente itens com `status: "installed"` e caminho local válido; itens ainda externos aparecem como disponíveis para importação, nunca como se já estivessem instalados.
+## Próxima etapa
 
-
-## Candidatos anime 3D aguardando aprovação
-- [Broadside — 50 Free 3D Anime Characters](https://broadside2037.itch.io/free-3d-anime-characters): CC0 1.0 declarado; VRM/GLB/FBX; avatares completos, não roupas modulares.
-- [Broadside — Wolf/Werewolf Anime Pack](https://broadside2037.itch.io/free-vrchat-avatars-wolf): CC0 1.0 declarado; 16 avatares completos.
-- [Broadside — Cyberpunk Anime Pack](https://broadside2037.itch.io/free-vrchat-avatars-cyberpunk): CC0 1.0 declarado; 16 avatares completos.
-- [Broadside — Pink Hair Anime Pack](https://broadside2037.itch.io/free-vrchat-avatars-pink-hair): CC0 1.0 declarado; 17 avatares completos.
-- [Blender-chan — Amarillo](https://getassetpack.com/asset/blender-chan): personagem anime Blender com rig e shape keys; confirmar licença na fonte original.
-
-Todos aguardam aprovação do usuário. Avatares completos testam importação e aparência, mas não são peças de roupa separadas. Para cabelo/roupas modulares, buscar itens VRoid/BOOTH com permissão expressa de modificação e redistribuição no jogo.
+Selecionar e aprovar uma base VTuber/anime 3D que corresponda à direção visual; depois testar o sistema de roupas com essa mesma base, evitando construir o guarda-roupa sobre modelos que serão descartados.
