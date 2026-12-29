@@ -1,4 +1,5 @@
 import { scanDbpfPackage, type DbpfPackageSummary } from './dbpf';
+import { database, type CcLibraryAssetRecord } from './database';
 
 const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
 const MAX_ENTRY_BYTES = 50 * 1024 * 1024;
@@ -8,8 +9,13 @@ const EOCD_SIGNATURE = 0x06054b50;
 const CENTRAL_SIGNATURE = 0x02014b50;
 const LOCAL_SIGNATURE = 0x04034b50;
 
+export interface CcPackageSummary extends DbpfPackageSummary {
+  sourceId: string;
+  sourceFileName: string;
+}
+
 export interface CcScanResult {
-  summaries: DbpfPackageSummary[];
+  summaries: CcPackageSummary[];
   errors: Array<{ fileName: string; message: string }>;
 }
 
@@ -58,7 +64,7 @@ async function inflateRaw(data: ArrayBuffer): Promise<ArrayBuffer> {
   }
 }
 
-async function readZipPackages(file: File): Promise<Array<{ name: string; data: ArrayBuffer }>> {
+async function readZipPackages(file: File, selectedEntryIndex?: number): Promise<Array<{ name: string; data: ArrayBuffer; entryIndex: number }>> {
   if (file.size > MAX_ARCHIVE_BYTES) throw new Error('ZIP maior que o limite de 100 MB.');
   const archive = await file.arrayBuffer();
   const view = new DataView(archive);
@@ -82,7 +88,7 @@ async function readZipPackages(file: File): Promise<Array<{ name: string; data: 
   }
 
   const decoder = new TextDecoder('utf-8');
-  const results: Array<{ name: string; data: ArrayBuffer }> = [];
+  const results: Array<{ name: string; data: ArrayBuffer; entryIndex: number }> = [];
   let cursor = centralOffset;
   let totalUncompressed = 0;
 
@@ -107,6 +113,7 @@ async function readZipPackages(file: File): Promise<Array<{ name: string; data: 
     cursor = next;
 
     if (!name.toLowerCase().endsWith('.package')) continue;
+    if (selectedEntryIndex !== undefined && selectedEntryIndex !== index) continue;
     if ((flags & 1) !== 0) {
       throw new Error('O ZIP contém um .package criptografado; arquivos protegidos por senha não são suportados.');
     }
@@ -134,7 +141,7 @@ async function readZipPackages(file: File): Promise<Array<{ name: string; data: 
 
     if (data.byteLength !== uncompressedSize) throw new Error('Tamanho descompactado não confere em ' + name + '.');
     if (crc32(new Uint8Array(data)) !== expectedCrc) throw new Error('Verificação CRC falhou em ' + name + '.');
-    results.push({ name, data });
+    results.push({ name, data, entryIndex: index });
   }
 
   return results;
@@ -143,9 +150,10 @@ async function readZipPackages(file: File): Promise<Array<{ name: string; data: 
 /** Inventories standalone .package files and package entries inside .zip files. */
 export async function scanCcFiles(
   files: FileList | File[],
-  onProgress: (progress: CcScanProgress) => void = () => undefined
+  onProgress: (progress: CcScanProgress) => void = () => undefined,
+  registerSource: (sourceId: string, file: File, entryIndex?: number) => void = () => undefined
 ): Promise<CcScanResult> {
-  const summaries: DbpfPackageSummary[] = [];
+  const summaries: CcPackageSummary[] = [];
   const errors: Array<{ fileName: string; message: string }> = [];
 
   const fileList = Array.from(files);
@@ -156,13 +164,18 @@ export async function scanCcFiles(
       const lower = file.name.toLowerCase();
       if (lower.endsWith('.package')) {
         const result = scanDbpfPackage(await file.arrayBuffer(), file.name);
-        summaries.push(result);
+        const sourceId = 'file-' + fileIndex;
+        registerSource(sourceId, file);
+        summaries.push({ ...result, sourceId, sourceFileName: file.name });
       } else if (lower.endsWith('.zip')) {
         const entries = await readZipPackages(file);
         if (entries.length === 0) throw new Error('Nenhum arquivo .package foi encontrado neste ZIP.');
         for (const entry of entries) {
           try {
-            summaries.push(scanDbpfPackage(entry.data, entry.name));
+            const result = scanDbpfPackage(entry.data, entry.name);
+            const sourceId = 'file-' + fileIndex + '-entry-' + entry.entryIndex;
+            registerSource(sourceId, file, entry.entryIndex);
+            summaries.push({ ...result, sourceId, sourceFileName: file.name });
           } catch (error) {
             errors.push({ fileName: entry.name, message: error instanceof Error ? error.message : 'Falha ao ler pacote.' });
           }
@@ -178,24 +191,86 @@ export async function scanCcFiles(
   return { summaries, errors };
 }
 
+/** Reopens just one selected package after inventory, without retaining all ZIP payloads. */
+export async function readCcPackageBytes(file: File, entryIndex?: number): Promise<ArrayBuffer> {
+  if (file.name.toLowerCase().endsWith('.package')) {
+    if (entryIndex !== undefined) throw new Error('Referência de entrada ZIP inválida para um .package individual.');
+    if (file.size > MAX_ENTRY_BYTES) throw new Error('O pacote excede 50 MB.');
+    return file.arrayBuffer();
+  }
+  if (!file.name.toLowerCase().endsWith('.zip') || entryIndex === undefined) {
+    throw new Error('Não foi possível localizar o pacote original selecionado.');
+  }
+  const entries = await readZipPackages(file, entryIndex);
+  if (!entries.length) throw new Error('Não foi possível reabrir o item .package selecionado dentro do ZIP.');
+  return entries[0].data;
+}
+
 type CcWorkerResponse =
   | { type: 'progress'; fileName: string; index: number; total: number }
   | { type: 'complete'; result: CcScanResult }
+  | { type: 'converted'; sourceId: string; fileName: string; packageName: string; glb: ArrayBuffer }
+  | { type: 'conversion-failure'; sourceId: string; message: string }
   | { type: 'failure'; message: string };
+
+function saveDownload(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function appendDownloadButton(container: HTMLElement, asset: CcLibraryAssetRecord): void {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'cc-download-button';
+  button.textContent = 'Baixar GLB';
+  button.addEventListener('click', () => saveDownload(asset.glb, asset.name + '.glb'));
+  container.append(button);
+}
+
+function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): void {
+  const card = document.createElement('article');
+  card.className = 'cc-result-item cc-saved-asset';
+  const title = document.createElement('strong');
+  title.textContent = record.name;
+  const detail = document.createElement('small');
+  detail.textContent = 'GLB local · ' + (record.glbSize / (1024 * 1024)).toFixed(2) + ' MB · ' +
+    new Date(record.createdAt).toLocaleDateString('pt-BR');
+  card.append(title, detail);
+  appendDownloadButton(card, record);
+  target.append(card);
+}
 
 export function initializeCcLibrary(): void {
   const input = document.getElementById('cc-files-input');
   const status = document.getElementById('cc-import-status');
   const results = document.getElementById('cc-import-results');
+  const saved = document.getElementById('cc-saved-assets');
   const cancel = document.getElementById('cc-cancel-import');
-  if (!(input instanceof HTMLInputElement) || !status || !results || !(cancel instanceof HTMLButtonElement)) return;
+  if (!(input instanceof HTMLInputElement) || !status || !results || !saved || !(cancel instanceof HTMLButtonElement)) return;
 
   let activeWorker: Worker | null = null;
+  const pendingCards = new Map<string, HTMLElement>();
   const resetControls = (): void => {
     input.disabled = false;
     cancel.hidden = true;
     cancel.disabled = false;
   };
+
+  void database.ccAssets.orderBy('createdAt').reverse().toArray()
+    .then(records => {
+      saved.replaceChildren();
+      for (const record of records) renderSavedAsset(record, saved);
+    })
+    .catch(() => {
+      const note = document.createElement('small');
+      note.className = 'helper-text';
+      note.textContent = 'O armazenamento local de CC ainda não está disponível neste navegador.';
+      saved.append(note);
+    });
 
   cancel.addEventListener('click', () => {
     if (!activeWorker) return;
@@ -206,11 +281,14 @@ export function initializeCcLibrary(): void {
     status.textContent = 'Importação cancelada. Os arquivos originais não foram alterados.';
   });
 
-  input.addEventListener('change', () => {
-    const files = input.files;
-    if (!files?.length) return;
-
+  window.addEventListener('pagehide', () => {
     activeWorker?.terminate();
+    activeWorker = null;
+  }, { once: true });
+
+  const startImport = (files: FileList): void => {
+    activeWorker?.terminate();
+    pendingCards.clear();
     input.disabled = true;
     cancel.hidden = false;
     cancel.disabled = false;
@@ -231,50 +309,104 @@ export function initializeCcLibrary(): void {
           return;
         }
 
-        worker.terminate();
-        if (activeWorker === worker) activeWorker = null;
-        resetControls();
-        input.value = '';
+        if (message.type === 'complete') {
+          resetControls();
+          input.value = '';
+          const result = message.result;
+          const summary = document.createElement('p');
+          summary.className = 'cc-result-summary';
+          summary.textContent = result.summaries.length + ' pacote(s) lido(s) · ' +
+            result.summaries.reduce((sum, item) => sum + item.meshResourceCount, 0) + ' recursos MODL/MLOD · ' +
+            result.summaries.reduce((sum, item) => sum + item.textureResourceCount, 0) + ' recursos IMG.';
+          results.append(summary);
 
-        if (message.type === 'failure') {
+          for (const item of result.summaries) {
+            const card = document.createElement('article');
+            card.className = 'cc-result-item';
+            const title = document.createElement('strong');
+            title.textContent = item.fileName;
+            const detail = document.createElement('small');
+            detail.textContent = 'DBPF ' + item.formatVersion + ' · ' + item.resourceCount + ' recursos · ' +
+              item.meshResourceCount + ' MODL/MLOD · ' + item.textureResourceCount + ' IMG';
+            const convert = document.createElement('button');
+            convert.type = 'button';
+            convert.className = 'cc-convert-button';
+            convert.textContent = 'Converter para GLB';
+            convert.addEventListener('click', () => {
+              if (!activeWorker) {
+                status.textContent = 'A sessão de importação terminou. Selecione os arquivos novamente para converter.';
+                return;
+              }
+              convert.disabled = true;
+              convert.textContent = 'Convertendo…';
+              status.textContent = 'Convertendo ' + item.fileName + ' em segundo plano…';
+              activeWorker.postMessage({ type: 'convert', sourceId: item.sourceId });
+            });
+            card.append(title, detail, convert);
+            results.append(card);
+            pendingCards.set(item.sourceId, card);
+          }
+
+          for (const error of result.errors) {
+            const card = document.createElement('article');
+            card.className = 'cc-result-item cc-result-error';
+            const title = document.createElement('strong');
+            title.textContent = error.fileName;
+            const detail = document.createElement('small');
+            detail.textContent = error.message;
+            card.append(title, detail);
+            results.append(card);
+          }
+
+          status.textContent = result.summaries.length
+            ? 'Inventário concluído. Escolha um pacote para converter. Os arquivos permanecem no navegador.'
+            : 'Nenhum pacote pôde ser lido. Veja os erros abaixo.';
+          return;
+        }
+
+        if (message.type === 'conversion-failure') {
+          const card = pendingCards.get(message.sourceId);
+          const button = card?.querySelector<HTMLButtonElement>('.cc-convert-button');
+          if (button) {
+            button.disabled = false;
+            button.textContent = 'Tentar converter novamente';
+          }
           status.textContent = message.message;
           return;
         }
 
-        const result = message.result;
-        const summary = document.createElement('p');
-        summary.className = 'cc-result-summary';
-        summary.textContent = result.summaries.length + ' pacote(s) lido(s) · ' +
-          result.summaries.reduce((sum, item) => sum + item.meshResourceCount, 0) + ' recursos MODL/MLOD · ' +
-          result.summaries.reduce((sum, item) => sum + item.textureResourceCount, 0) + ' recursos IMG.';
-        results.append(summary);
-
-        for (const item of result.summaries) {
-          const card = document.createElement('article');
-          card.className = 'cc-result-item';
-          const title = document.createElement('strong');
-          title.textContent = item.fileName;
-          const detail = document.createElement('small');
-          detail.textContent = 'DBPF ' + item.formatVersion + ' · ' + item.resourceCount + ' recursos · ' +
-            item.meshResourceCount + ' MODL/MLOD · ' + item.textureResourceCount + ' IMG';
-          card.append(title, detail);
-          results.append(card);
+        if (message.type === 'converted') {
+          void (async () => {
+            const blob = new Blob([message.glb], { type: 'model/gltf-binary' });
+            const record: CcLibraryAssetRecord = {
+              id: crypto.randomUUID(),
+              name: message.packageName.replace(/\.package$/i, ''),
+              sourceFileName: message.fileName,
+              sourcePackageName: message.packageName,
+              createdAt: Date.now(),
+              glb: blob,
+              glbSize: blob.size
+            };
+            const card = pendingCards.get(message.sourceId);
+            const button = card?.querySelector<HTMLButtonElement>('.cc-convert-button');
+            try {
+              await database.ccAssets.put(record);
+              renderSavedAsset(record, saved);
+              if (button) {
+                button.textContent = 'GLB salvo na biblioteca';
+                button.disabled = true;
+              }
+              status.textContent = record.name + ' convertido e salvo localmente na Biblioteca de CC.';
+            } catch {
+              if (card) appendDownloadButton(card, record);
+              if (button) {
+                button.textContent = 'Conversão concluída';
+                button.disabled = true;
+              }
+              status.textContent = 'O GLB foi convertido, mas o navegador não conseguiu salvar na biblioteca local. Use o botão de download no cartão.';
+            }
+          })();
         }
-
-        for (const error of result.errors) {
-          const card = document.createElement('article');
-          card.className = 'cc-result-item cc-result-error';
-          const title = document.createElement('strong');
-          title.textContent = error.fileName;
-          const detail = document.createElement('small');
-          detail.textContent = error.message;
-          card.append(title, detail);
-          results.append(card);
-        }
-
-        status.textContent = result.summaries.length
-          ? 'Inventário concluído. O processamento ocorreu em segundo plano; nenhum arquivo foi enviado ou salvo.'
-          : 'Nenhum pacote pôde ser lido. Veja os erros abaixo.';
       });
 
       worker.addEventListener('error', (event: ErrorEvent) => {
@@ -285,7 +417,7 @@ export function initializeCcLibrary(): void {
         status.textContent = 'Falha no processamento isolado: ' + (event.message || 'erro desconhecido do Worker.');
       });
 
-      worker.postMessage({ files: Array.from(files) });
+      worker.postMessage({ type: 'scan', files: Array.from(files) });
     } catch (error) {
       activeWorker?.terminate();
       activeWorker = null;
@@ -294,5 +426,10 @@ export function initializeCcLibrary(): void {
         ? 'Não foi possível iniciar o Worker de importação: ' + error.message
         : 'Não foi possível iniciar o processamento em segundo plano.';
     }
+  };
+
+  input.addEventListener('change', () => {
+    const files = input.files;
+    if (files?.length) startImport(files);
   });
 }
