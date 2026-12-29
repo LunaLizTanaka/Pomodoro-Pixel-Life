@@ -25,8 +25,6 @@ Construir primeiro um editor web de personagens 3D anime com alto padrão visual
 
 ### Bibliotecas e bases gratuitas a avaliar
 - [Broadside — 50 Free 3D Anime Characters](https://broadside2037.itch.io/free-3d-anime-characters) — CC0 1.0 declarado na página; pacote informa VRM/GLB/FBX. Confirmar conteúdo/licença do download e conservar o registro.
-- [Quaternius — Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) — bases humanoides rigadas, CC0 declarado; referência técnica, estilo não anime.
-- [Quaternius — Modular Character Outfits: Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) — roupas modulares CC0 declarado; útil como referência de montagem.
 - [Genshin Style Anime Female Base Mesh — Sketchfab](https://sketchfab.com/3d-models/genshin-style-anime-female-base-mesh-for-blender-c2d6727e8c9742feb9a4a3bccac6e0e0) — base anime com shape keys/shader; CC BY indicado, requer atribuição e verificação dos termos do arquivo.
 
 ### Simulação de vida — referências conceituais
@@ -77,3 +75,7 @@ Ao concluir novas pesquisas relevantes para Pomodoro Pixel Life, adicionar os ac
 ## Correção da seleção de modelos — decisão do usuário
 
 Os modelos Quaternius anteriormente listados não correspondem às referências artísticas e não devem ser usados como padrão visual ou conteúdo visual prioritário. Permanecem, no máximo, como exemplos técnicos de rig/modularidade. A prioridade para modelos e peças é anime 3D de alta qualidade, com VRoid Studio/VRM como referência de criação e compatibilidade, sempre verificando licenças por asset. A primeira personagem deve combinar rosto/cabelo/orelha élfica da primeira imagem com o vestuário e cabelo pastel elaborado da terceira.
+
+
+## Aprovação de modelos anime 3D
+O usuário rejeitou os modelos Quaternius por incompatibilidade visual; foram removidos do catálogo e não devem ser usados. A seleção agora prioriza anime 3D, com modelos e peças submetidos à aprovação do usuário antes de baixar ou adicionar ao jogo. Ver `assets/wardrobe/README.md` e `assets/wardrobe/manifests/wardrobe-assets.json`.
