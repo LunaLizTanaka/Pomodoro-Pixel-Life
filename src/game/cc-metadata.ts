@@ -175,8 +175,10 @@ export function getPrimaryObjectDefinition(manifest?: CcAssetManifest): CcObject
 export function getPlacementFootprint(manifest?: CcAssetManifest): CcFootprintPolygon | undefined {
   const definitions = manifest?.objectDefinitions ?? [];
   const resources = manifest?.footprintResources ?? [];
+  let hasObjectFootprintReference = false;
   for (const object of definitions) {
     for (const key of object.definition.footprints ?? []) {
+      hasObjectFootprintReference = true;
       const seen = new Set<string>();
       let current: CcResourceKey | undefined = key;
       for (let depth = 0; current && depth < 8; depth += 1) {
@@ -191,5 +193,7 @@ export function getPlacementFootprint(manifest?: CcAssetManifest): CcFootprintPo
       }
     }
   }
-  return selectPlacementPolygon(manifest?.footprint);
+  // Do not silently substitute a different object's footprint when the OBJD
+  // points to a template in the base game that is not present in this package.
+  return hasObjectFootprintReference ? undefined : selectPlacementPolygon(manifest?.footprint);
 }
