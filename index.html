@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="theme-color" content="#eaf4f1"/><meta name="description" content="Pomodoro Pixel Life — protótipo de simulação de vida 3D."/>
+<title>Pomodoro Pixel Life</title>
+</head>
+<body>
+<div id="app">
+<header class="topbar">
+ <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div><strong>Pomodoro Pixel Life</strong><small>LIVE MODE <span aria-hidden="true">·</span> SIMULAÇÃO DE VIDA</small></div></div>
+ <div class="world-clock" aria-label="Relógio do mundo"><span id="day-label">Dia 1</span><strong id="clock-label">08:00</strong></div>
+ <div class="time-controls" aria-label="Controles da simulação"><button id="build-mode-toggle" class="button button-primary" type="button" aria-pressed="false">⌂ &nbsp;Modo Construção</button><span class="toolbar-divider" aria-hidden="true"></span><button id="pause-button" class="button button-soft" type="button">Ⅱ &nbsp;Pausar</button><div class="speed-group" role="group" aria-label="Velocidade do jogo"><button class="speed-button is-active" data-speed="1" aria-label="Velocidade normal">1×</button><button class="speed-button" data-speed="2" aria-label="Velocidade dupla">2×</button><button class="speed-button" data-speed="4" aria-label="Velocidade quádrupla">4×</button></div></div>
+</header>
+<main class="layout">
+<section class="world-panel">
+ <div class="scene-heading"><div><span class="eyebrow">MEU MUNDO · LOTE RESIDENCIAL</span><h1>Minha casa</h1></div><span class="scene-tip">Arraste para girar · aproxime com dois dedos · toque no chão para caminhar</span></div>
+ <div class="scene-wrap">
+  <canvas id="world-canvas" aria-label="Cena 3D do cômodo inicial"></canvas>
+  <div id="scene-loading" class="scene-loading">Preparando o ambiente 3D…</div>
+  <div class="scene-pill"><span class="status-dot"></span> Mundo local</div>
+  <div id="furniture-delete-overlay" class="furniture-delete-overlay" aria-label="Ações dos móveis colocados"></div>
+  <section id="object-menu" class="object-menu" role="dialog" aria-labelledby="object-menu-title" aria-describedby="object-menu-description" hidden>
+   <button id="close-object-menu" class="object-menu-close" type="button" aria-label="Fechar menu">×</button>
+   <span class="eyebrow">INTERAÇÕES DO OBJETO</span>
+   <h2 id="object-menu-title">Móvel</h2>
+   <p id="object-menu-description" class="helper-text">Escolha uma ação.</p>
+   <div id="object-menu-actions" class="object-menu-actions"></div>
+  </section>
+ </div>
+ <div class="scene-footer"><div class="character-summary"><div class="avatar-icon" aria-hidden="true">✧</div><div><strong id="active-character-name">Personagem</strong><small id="character-file-status">Avatar demonstrativo · importe um VRM</small></div></div><div id="feedback" class="feedback" role="status" aria-live="polite">Selecione um móvel para ver as atividades.</div></div>
+</section>
+<aside class="sidebar">
+ <section class="side-card character-card"><div class="card-heading"><div><span class="eyebrow">MEU SIM</span><h2>Meu Sim</h2></div><span class="card-symbol">♡</span></div>
+ <label class="field-label" for="character-select">Biblioteca</label><select id="character-select" class="field-control"><option value="">Personagem demonstrativo</option></select>
+ <label class="field-label" for="character-name">Nome</label><input id="character-name" class="field-control" maxlength="40" value="Personagem"/>
+ <div class="import-grid"><label class="file-button" for="vroid-input">＋ Arquivo .vroid</label><label class="file-button" for="vrm-input">＋ Avatar .vrm</label>
+ <input id="vroid-input" class="visually-hidden" type="file" accept=".vroid,application/octet-stream"/><input id="vrm-input" class="visually-hidden" type="file" accept=".vrm,model/gltf-binary,application/octet-stream"/></div>
+ <p class="helper-text">O .vroid é preservado como arquivo-fonte; o .vrm exportado pelo VRoid Studio é carregado no cenário. Os dois arquivos podem ser associados em etapas separadas.</p>
+ <button id="save-character-button" class="button button-primary button-wide">Salvar / atualizar personagem</button></section>
+ <div id="build-mode-panel" class="build-mode-panel" aria-label="Ferramentas do modo construção">
+ <div class="build-mode-heading"><span class="eyebrow">MODO CONSTRUÇÃO</span><strong>Construir e decorar</strong><small>Importe, coloque, mova, gire e exclua móveis. Clique no × junto de um móvel para removê-lo imediatamente.</small></div>
+ <section class="side-card cc-library-card"><div class="card-heading"><div><span class="eyebrow">CONTEÚDO PERSONALIZADO</span><h2>Biblioteca de CC</h2></div><span class="card-symbol">✧</span></div><label class="file-button cc-file-button" for="cc-files-input">＋ Importar .package / .zip</label><button id="cc-cancel-import" class="cc-cancel-button" type="button" hidden>Cancelar processamento</button><input id="cc-files-input" class="visually-hidden" type="file" accept=".package,.zip,application/zip,application/octet-stream" multiple/><p id="cc-import-status" class="helper-text">Leia pacotes do The Sims 4 neste navegador. Leia os pacotes localmente, inventarie os recursos e converta modelos compatíveis para GLB.</p><div id="cc-import-results" class="cc-import-results" aria-live="polite"></div><div class="cc-saved-section">
+  <div class="catalog-title-row"><span class="eyebrow">CATÁLOGO DE MÓVEIS</span><small id="build-catalog-count" class="catalog-count">Seus modelos salvos</small></div>
+  <label class="field-label" for="build-catalog-search">Pesquisar no catálogo</label>
+  <input id="build-catalog-search" class="field-control build-catalog-search" type="search" placeholder="Nome do móvel ou arquivo…"/>
+  <div class="build-catalog-filters" role="group" aria-label="Filtrar móveis por cômodo">
+   <button type="button" data-catalog-filter="all" aria-pressed="true">Todos</button>
+   <button type="button" data-catalog-filter="bedroom" aria-pressed="false">Quarto</button>
+   <button type="button" data-catalog-filter="living" aria-pressed="false">Sala</button>
+   <button type="button" data-catalog-filter="kitchen" aria-pressed="false">Cozinha</button>
+   <button type="button" data-catalog-filter="bathroom" aria-pressed="false">Banheiro</button>
+   <button type="button" data-catalog-filter="decor" aria-pressed="false">Decoração</button>
+  </div>
+  <div id="cc-saved-assets" class="cc-import-results" aria-live="polite"><small class="helper-text">Os modelos convertidos aparecerão aqui.</small></div>
+ </div></section>
+ <section class="side-card room-furniture-card">
+  <div class="card-heading"><div><span class="eyebrow">PERSONALIZAÇÃO DO AMBIENTE</span><h2>Móveis do cômodo</h2></div><span class="card-symbol">⌂</span></div>
+  <p class="helper-text">Use “Colocar no cômodo” na Biblioteca de CC. Selecione um móvel pela lista ou tocando nele na cena para mover, girar ou remover. A disposição é salva neste navegador.</p>
+  <div id="room-furniture-list" class="cc-import-results" aria-live="polite"><small class="helper-text">Nenhum móvel personalizado colocado.</small></div>
+  <div id="room-furniture-controls" class="room-furniture-controls" hidden>
+   <strong id="room-furniture-selected" class="room-furniture-selected"></strong>
+   <label class="field-label" for="room-furniture-interaction">Tipo de interação</label>
+   <select id="room-furniture-interaction" class="field-control">
+    <option value="">Somente decoração</option>
+    <option value="bed">Cama · dormir</option>
+    <option value="desk">Escrivaninha · estudar / desenhar</option>
+    <option value="kitchen">Cozinha · preparar lanche</option>
+    <option value="sofa">Sofá · relaxar</option>
+    <option value="phone">Celular / mesa · conversar / música</option>
+    <option value="bathroom">Banheiro · tomar banho</option>
+    <option value="plant">Planta · jardinagem</option>
+   </select>
+   <label class="field-label" for="room-furniture-anchor">Ponto de colocação</label>
+   <select id="room-furniture-anchor" class="field-control">
+    <option value="floor">Piso</option>
+    <option value="wall">Parede</option>
+    <option value="ceiling">Teto</option>
+    <option value="surface">Superfície / prateleira</option>
+   </select>
+   <label class="field-label" for="room-furniture-height">Altura de colocação</label>
+   <div class="room-furniture-scale">
+    <input id="room-furniture-height" type="range" min="0" max="2.7" step="0.05" value="0"/>
+    <small id="room-furniture-height-value" class="helper-text">0.00</small>
+   </div>
+   <label class="field-label" for="room-furniture-scale">Escala do modelo</label>
+   <div class="room-furniture-scale">
+    <input id="room-furniture-scale" type="range" min="0.4" max="2.5" step="0.1" value="1"/>
+    <small id="room-furniture-scale-value" class="helper-text">100%</small>
+   </div>
+   <div class="room-furniture-move-controls">
+    <button type="button" data-room-dx="0" data-room-dz="-0.25" aria-label="Mover para cima">↑</button>
+    <button type="button" data-room-dx="-0.25" data-room-dz="0" aria-label="Mover para a esquerda">←</button>
+    <button type="button" data-room-dx="0.25" data-room-dz="0" aria-label="Mover para a direita">→</button>
+    <button type="button" data-room-dx="0" data-room-dz="0.25" aria-label="Mover para baixo">↓</button>
+   </div>
+   <div class="room-furniture-transform-controls">
+    <button type="button" data-room-rotate="-0.2617993878">Girar ↶</button>
+    <button type="button" data-room-rotate="0.2617993878">Girar ↷</button>
+    <button type="button" id="room-furniture-remove" class="room-furniture-remove">Remover do cômodo</button>
+   </div>
+  </div>
+ </section>
+ </div>
+ <section class="side-card needs-card"><div class="card-heading"><div><span class="eyebrow">ESTADO DO SIM</span><h2>Necessidades</h2></div><span class="card-symbol">☼</span></div><div id="needs-list" class="meter-list"></div></section>
+ <section class="side-card skills-card"><div class="card-heading"><div><span class="eyebrow">PROGRESSO PESSOAL</span><h2>Habilidades</h2></div><span class="card-symbol">✧</span></div><div id="skills-list" class="skills-list"></div></section>
+ <section class="side-card interaction-card"><div class="card-heading"><div><span class="eyebrow">PAINEL DE AÇÕES</span><h2 id="interaction-title">Escolha um objeto</h2></div><span class="card-symbol">⌁</span></div><p id="interaction-description" class="helper-text">Selecione um objeto interativo no cômodo para descobrir as atividades disponíveis.</p><div id="interaction-actions" class="action-list"></div></section>
+ <section class="side-card save-card"><div class="save-status"><span class="status-dot"></span><span id="save-status-text">Aguardando armazenamento local</span></div><small>Personagens e arquivos ficam neste navegador. Nenhum arquivo é enviado automaticamente a servidores.</small></section>
+</aside>
+</main>
+<div id="cc-preview-modal" class="cc-preview-modal" role="dialog" aria-modal="true" aria-labelledby="cc-preview-title" aria-hidden="true" hidden>
+ <section class="cc-preview-dialog">
+  <header class="cc-preview-header"><div><span class="eyebrow">PRÉVIA DO MODELO</span><h2 id="cc-preview-title">Modelo convertido</h2></div><button id="cc-preview-close" class="cc-preview-close" type="button" aria-label="Fechar prévia">×</button></header>
+  <canvas id="cc-preview-canvas" aria-label="Prévia 3D interativa do móvel convertido"></canvas>
+  <p id="cc-preview-status" class="helper-text" role="status" aria-live="polite">Preparando visualizador 3D…</p>
+ </section>
+</div>
+<footer class="app-footer">Pomodoro Pixel Life · protótipo de desenvolvimento · dados armazenados localmente neste navegador.</footer>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body></html>

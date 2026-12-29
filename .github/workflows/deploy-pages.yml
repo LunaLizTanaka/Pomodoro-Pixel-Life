@@ -1,0 +1,61 @@
+name: Deploy preview to GitHub Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/life-sim-browser-mvp
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages-preview
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out preview branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - name: Set up Rust for WebAssembly
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          target: wasm32-unknown-unknown
+          build-warnings: ''
+          cache: false
+      - name: Install wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: 'v0.15.2'
+      - name: Test Sims CC converter core
+        run: cargo test --manifest-path wasm-converter/Cargo.toml
+      - name: Build Sims CC converter for browser
+        working-directory: wasm-converter
+        run: wasm-pack build --release --target web --no-opt --out-dir ../public/wasm --out-name sims_converter
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build and run checks
+        run: npm run build
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy preview
+        id: deployment
+        uses: actions/deploy-pages@v4

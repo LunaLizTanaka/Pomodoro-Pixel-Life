@@ -1,0 +1,32 @@
+name: Prototype checks
+on:
+  pull_request:
+  push:
+    branches: [main, feat/life-sim-browser-mvp]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - name: Set up Rust for WebAssembly
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          target: wasm32-unknown-unknown
+          build-warnings: ''
+          cache: false
+      - name: Install wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: 'v0.15.2'
+      - name: Test Sims CC converter core
+        run: cargo test --manifest-path wasm-converter/Cargo.toml
+      - name: Build Sims CC converter for browser
+        working-directory: wasm-converter
+        run: wasm-pack build --release --target web --no-opt --out-dir ../public/wasm --out-name sims_converter
+      - run: npm install --no-audit --no-fund
+      - run: npm run build

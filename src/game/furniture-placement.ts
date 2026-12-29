@@ -1,0 +1,54 @@
+import type { FurnitureAnchor, FurniturePlacement } from './types';
+
+export interface FurniturePosition { x: number; z: number; }
+
+export function clampFurniturePosition(x: number, z: number): FurniturePosition {
+  return { x: Math.max(-3.15, Math.min(3.15, x)), z: Math.max(-2.85, Math.min(2.65, z)) };
+}
+
+export function normalizeFurnitureRotation(rotation: number): number {
+  const fullTurn = Math.PI * 2;
+  return ((rotation + Math.PI) % fullTurn + fullTurn) % fullTurn - Math.PI;
+}
+
+export function clampFurnitureHeight(height: number): number {
+  return Math.max(0, Math.min(2.7, height));
+}
+
+export function clampFurnitureScale(scale: number): number {
+  return Math.max(0.4, Math.min(2.5, scale));
+}
+
+/** Accepts older saves with no furniture list and filters invalid stored entries. */
+export function normalizeFurniturePlacements(value: unknown): FurniturePlacement[] {
+  if (!Array.isArray(value)) return [];
+  const result: FurniturePlacement[] = [];
+  const seen = new Set<string>();
+  for (const candidate of value.slice(0, 100)) {
+    if (!candidate || typeof candidate !== 'object') continue;
+    const item = candidate as Partial<FurniturePlacement>;
+    if (typeof item.id !== 'string' || !item.id || item.id.length > 120 ||
+        typeof item.assetId !== 'string' || !item.assetId || item.assetId.length > 120 ||
+        typeof item.name !== 'string' || !Number.isFinite(item.x) ||
+        !Number.isFinite(item.z) || !Number.isFinite(item.rotation) || seen.has(item.id)) continue;
+    const position = clampFurniturePosition(item.x as number, item.z as number);
+    const anchors: FurnitureAnchor[] = ['floor', 'wall', 'ceiling', 'surface'];
+    const anchor = typeof item.anchor === 'string' && anchors.includes(item.anchor as FurnitureAnchor)
+      ? item.anchor as FurnitureAnchor : undefined;
+    const y = Number.isFinite(item.y) ? clampFurnitureHeight(item.y as number) : undefined;
+    const validInteractions = ['bed', 'desk', 'kitchen', 'sofa', 'phone', 'bathroom', 'plant'];
+    const interaction = typeof item.interaction === 'string' && validInteractions.includes(item.interaction)
+      ? item.interaction as FurniturePlacement['interaction'] : undefined;
+    result.push({
+      id: item.id, assetId: item.assetId, name: item.name.slice(0, 180),
+      x: position.x, z: position.z,
+      rotation: normalizeFurnitureRotation(item.rotation as number),
+      scale: clampFurnitureScale(Number.isFinite(item.scale) ? item.scale as number : 1),
+      ...(interaction ? { interaction } : {}),
+      ...(anchor ? { anchor } : {}),
+      ...(y !== undefined ? { y } : {})
+    });
+    seen.add(item.id);
+  }
+  return result;
+}
