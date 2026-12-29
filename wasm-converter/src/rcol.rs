@@ -603,3 +603,56 @@ fn tangent_handedness(vertices: &Vertices, indices: &[u32]) -> Vec<f32> {
         })
         .collect()
 }
+
+
+#[cfg(test)]
+mod malformed_resource_tests {
+    use super::*;
+
+    fn write_u32(data: &mut [u8], offset: usize, value: u32) {
+        data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    #[test]
+    fn rejects_truncated_rcol_chunk_tables() {
+        let mut data = vec![0u8; 28];
+        write_u32(&mut data, 16, 1);
+        assert!(Rcol::parse(&data).is_none());
+    }
+
+    #[test]
+    fn chunk_range_rejects_out_of_bounds_offsets() {
+        let mut data = vec![0u8; 44];
+        write_u32(&mut data, 16, 1);
+        write_u32(&mut data, 36, u32::MAX);
+        write_u32(&mut data, 40, 16);
+        let parsed = Rcol::parse(&data).expect("valid chunk table");
+        assert!(parsed.chunk(0).is_none());
+    }
+
+    #[test]
+    fn malformed_short_normal_attribute_is_ignored_without_panicking() {
+        let vbuf = vec![0u8; 32];
+        let elements = vec![
+            Element { usage: USAGE_POSITION, usage_index: 0, offset: 0, size: 12 },
+            Element { usage: USAGE_NORMAL, usage_index: 0, offset: 12, size: 2 },
+        ];
+        let vertices = parse_vbuf(&vbuf, 16, &elements, 0, 1).expect("position is valid");
+        assert_eq!(vertices.positions.len(), 1);
+        assert!(vertices.normals.is_empty());
+    }
+
+    #[test]
+    fn index_slice_overflow_returns_no_indices() {
+        let ibuf = vec![0u8; 18];
+        assert!(parse_ibuf(&ibuf, usize::MAX, usize::MAX).is_empty());
+    }
+
+    #[test]
+    fn malformed_material_table_returns_empty_list() {
+        let mut chunk = vec![0u8; 20];
+        chunk[0..4].copy_from_slice(b"MTRL");
+        write_u32(&mut chunk, 12, u32::MAX);
+        assert!(material_textures(&chunk).is_empty());
+    }
+}
