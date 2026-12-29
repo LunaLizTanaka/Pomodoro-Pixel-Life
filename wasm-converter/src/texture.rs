@@ -12,6 +12,7 @@
 
 use crate::dbpf::TYPE_TXTR;
 
+#[derive(Debug)]
 pub struct Image {
     pub width: u32,
     pub height: u32,
