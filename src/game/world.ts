@@ -68,7 +68,7 @@ export function createRoom(scene:THREE.Scene):THREE.Mesh{
  box(phone,'Celular',[.14,.025,.25],[0,.415,1.25],0x424a58,'phone');
  scene.add(phone);
 
- const bathroom=new THREE.Group();
+ const bathroom=new THREE.Group();bathroom.userData.fallbackFurniture='bathroom';
  box(bathroom,'Base do chuveiro',[1.1,.08,1.0],[2.55,.04,.28],colors.cream,'bathroom');
  box(bathroom,'Painel do chuveiro',[1.1,1.95,.07],[2.55,.98,-.2],colors.blue,'bathroom');
  box(bathroom,'Lateral do chuveiro',[.07,1.95,.95],[3.05,.98,.28],colors.blue,'bathroom');
