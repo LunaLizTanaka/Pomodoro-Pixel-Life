@@ -24,7 +24,7 @@ jobs:
         with:
           version: 'v0.15.2'
       - name: Test Sims CC converter core
-        run: cargo test --manifest-path wasm-converter/Cargo.toml
+        run: cargo test --manifest-path wasm-converter/Cargo.toml -- --nocapture
       - name: Build Sims CC converter for browser
         working-directory: wasm-converter
         run: wasm-pack build --release --target web --no-opt --out-dir ../public/wasm --out-name sims_converter
