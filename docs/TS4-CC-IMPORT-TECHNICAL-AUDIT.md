@@ -4,7 +4,7 @@ Atualizado em 29/12/2026. Branch de trabalho: `feat/life-sim-browser-mvp`.
 
 ## Escopo da investigação
 
-A análise foi feita sobre o conversor Rust/WebAssembly real em `wasm-converter/`, a integração TypeScript/Three.js e oito pacotes de CC que já pertencem ao projeto, em `public/assets/furniture/custom-cc/`.
+A análise foi feita sobre o conversor Rust/WebAssembly real em `wasm-converter/`, a integração TypeScript/Three.js e onze pacotes de CC que já pertencem ao projeto, em `public/assets/furniture/custom-cc/`.
 
 Os onze arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `IMG`, catálogo `COBJ`, definição `OBJD`, footprint `FTPT`, slots `RSLT`, tabelas de strings e outros dados. Tamanho e contagem variam por pacote; o inventário inicial está registrado acima no histórico desta auditoria.
 
@@ -19,17 +19,19 @@ Os onze arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `I
 - `SlotDecoSize` indica a classe de tamanho que o item pode ocupar em slots de superfície (0 = grande sem encaixe comum; 1 = pequeno; 2 = médio; 3 = grande decoração). Não deve ser usado como âncora padrão do próprio objeto.
 - `OBJD` (`0xC0DB5AE7`) é uma tabela de propriedades com offsets relativos aos valores. Ela liga a entrada do objeto aos recursos de modelo, rig, slots, footprint, componentes, tuning e variante de material.
 - O vínculo entre uma swatch de `COBJ` e a sua definição `OBJD` é feito pelo instance ID. O código não deve combinar registros diferentes por posição no arquivo ou nome de pacote.
-- O TGI completo é `(type, group, instance)`. O instance dentro de TGI serializado em ordem ITG tem as duas metades de 32 bits trocadas em relação à chave do índice DBPF; o parser precisa normalizá-lo antes de resolver recursos.
+- O TGI completo é `(type, group, instance)`; não basta comparar apenas o instance.
+- A serialização depende do recurso. Algumas listas marcadas como *swapped ITG* em `OBJD` e referências de materiais usam a transformação de palavras de 32 bits implementada nos parsers específicos desses recursos.
+- Já o `ResourceKey` em `ContextData` RCOL v3 segue ITG padrão: `UInt64 instance` little-endian, depois `type` e `group`, sem rotação. Aplicar a transformação de OBJD a essas chaves impede que referências delayed encontrem o recurso DBPF correto.
 
 ### Modelo e materiais
 
 - `MODL` fornece a descrição/associação de níveis de detalhe; `MLOD` contém grupos de geometria. Um descritor pode apontar para chunks internos ao próprio RCOL ou para recursos DBPF externos através de referências delayed.
-- RCOL relaciona os grupos às estruturas de formato de vértice, buffers e índices (`VRTF`, `VBUF`, `IBUF`) e aos materiais. As referências são codificadas por tipo (public/private/delayed) e índice baseado em 1; referências privadas usam o prefixo de chunks públicos, e delayed aponta para a tabela de chaves externas do contexto.
-- Referências internas de RCOL são relativas ao chunk que as contém. Grupos podem compartilhar buffers; offsets e contagens precisam ser limitados e validados.
+- RCOL relaciona os grupos às estruturas de formato de vértice, buffers e índices (`VRTF`, `VBUF`, `IBUF`) e aos materiais. No ContextData v3, a tabela distingue chaves de chunks públicos/privados, referências externas comuns e referências delayed. `ChunkReference` codifica o tipo no nibble superior e o índice baseado em 1 nos bits inferiores; o índice privado é relativo ao prefixo de chunks públicos, e o tipo delayed aponta para a tabela de recursos adiados.
+- Referências internas de RCOL não são deslocamentos relativos ao chunk atual: são índices tipados para as tabelas de objetos/chunks. Grupos podem compartilhar buffers; offsets de stream e contagens de vértices/índices precisam ser limitados e validados.
 - Materiais usam referências a recursos; a comparação apenas por instance ID é insuficiente.
 - Os formatos VRTF são interpretados pelo código declarado no descritor; IBUF distingue índices 16/32 bit, diferencial e tipo de primitiva.
 - A seleção do MODL escolhe o melhor LOD visual disponível (high, depois medium/low) e exclui IDs de shadow LOD.
-- As referências de textura também precisam preservar type e group. Para TGI ITG, a normalização do instance precede a comparação com o índice DBPF.
+- As referências de textura também precisam preservar type e group. A normalização de instance deve seguir o layout específico de cada recurso: não aplicar a regra de listas swapped ITG a ResourceKey padrão de RCOL ContextData.
 - O conversor suporta um conjunto delimitado de imagens e formatos comprimidos. ATI2/BC5 agora é reconhecido como mapa normal de dois canais. Isso não equivale a afirmar suporte universal a todos os formatos de textura do jogo, estados de material ou recolors.
 
 ### Footprints e slots
@@ -47,24 +49,24 @@ Os onze arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `I
 2. **Dados de posicionamento:** a leitura COBJ agora preserva registros por swatch, incluindo flags, SlotTypeSet e SlotDecoSize; não combina flags de vários registros com OR.
 3. **OBJD:** foi adicionado parser da tabela de propriedades, para preservar model/rig/slot/footprint/tuning/components/materialVariant/price/environment score e ligar as entradas de catálogo pela instance ID.
 4. **Slots RSLT:** o parser lê rotas, recipientes, efeitos, alvos IK, cones, transforms, slot size, SlotTypeSet, direction lock, hashes e offsets; totais são calculados a partir dos recursos efetivamente analisados.
-5. **Grafo de modelo/LOD:** as referências de RCOL agora distinguem chunks públicos, privados e recursos delayed usando os índices definidos pelo formato. Quando o MODL aponta para um MLOD externo, o conversor resolve o TGI completo dentro do mesmo DBPF e agrega apenas o LOD visual escolhido; não confunde LODs de sombra nem objetos de outro grupo.
+5. **Grafo de modelo/LOD:** as referências de RCOL agora distinguem chunks públicos, privados e recursos delayed usando os índices definidos pelo formato. As chaves delayed de ContextData são lidas em ITG padrão (sem word-swap). Quando o MODL aponta para um MLOD externo, o conversor resolve o TGI completo dentro do mesmo DBPF e agrega apenas o LOD visual escolhido; não confunde LODs de sombra nem objetos de outro grupo.
 6. **Geometria:** os campos Format de VRTF são interpretados explicitamente; IBUF suporta índices de 16/32 bits, diferencial e triangulação de listas, strips, fans e quads. Malhas com índices fora de faixa são rejeitadas em vez de terem índices removidos e topologia alterada.
 7. **Footprint:** os recursos FTPT são preservados individualmente por chave, com suas referências a templates. A integração tenta resolver os encadeamentos referenciados pelo OBJD e evita substituir uma dependência externa por footprint sem relação.
-8. **Materiais:** o parser compara os recursos por chave completa e normaliza o instance dos TGI ITG. Foi adicionado teste para impedir regressão.
+8. **Materiais:** o parser compara recursos por chave completa e aplica normalização somente nos campos de material/OBJD que usam listas swapped ITG. O teste de RCOL confirma que ContextData ITG padrão mantém o UInt64 instance intacto.
 9. **Texturas:** foi adicionado suporte ATI2/BC5 como normal map, mantendo o tratamento de canal necessário para conversão em glTF.
 10. **Integração no jogo:** o GLB é armazenado junto de um manifesto JSON no IndexedDB. O jogo passou a preservar escala relativa/origem X/Z em vez de inferir uma escala pelo nome do arquivo. Há pontos de ancoragem de piso, parede, teto e superfície; itens de parede/teto não bloqueiam a caminhada.
 
 ## Verificação com o corpus do projeto
 
 A suíte Rust inclui:
-- leitura COBJ e OBJD dos oito pacotes;
+- leitura COBJ e OBJD dos onze pacotes;
 - fixture binária sintética de RSLT com recipiente e cone, incluindo seus offsets;
 - associação entre COBJ e OBJD por instance;
 - verificação de referências a modelos em OBJD;
 - leitura de FTPT direto ou referências a templates;
-- conversão dos oito pacotes em GLB;
-- validação estrutural do GLB (magic, versão 2, tamanho, JSON, meshes, nodes e scenes);
-- testes unitários para offsets truncados, TGI normalizado, metadados e geometrias inválidas.
+- conversão dos onze pacotes em GLB, inclusive MLOD externo referenciado por MODL delayed;
+- validação estrutural e geométrica dos GLBs (magic, versão 2, tamanho, JSON, meshes, nodes, scenes, primitivas, contagem de vértices/índices triangulados e bounds POSITION finitos não degenerados);
+- testes unitários para offsets truncados, referências RCOL públicas/privadas/delayed, ordem ITG de ContextData, TGI específico de OBJD/material, metadados e geometrias inválidas.
 
 A suíte TypeScript inclui testes de manifesto, associação COBJ/OBJD, resolução de footprint e fallback seguro. O resultado definitivo do CI deve ser consultado na execução que corresponde ao HEAD da branch.
 
