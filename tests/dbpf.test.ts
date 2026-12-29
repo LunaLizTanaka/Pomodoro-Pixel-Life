@@ -121,7 +121,9 @@ describe('ZIP package inventory', () => {
   it('reads a stored .package entry without extracting it to disk', async () => {
     const archive = makeStoredZip('Furniture/fixture.package', makePackage());
     const file = new File([archive], 'fixture.zip', { type: 'application/zip' });
-    const result = await scanCcFiles([file]);
+    const progress: Array<{ fileName: string; index: number; total: number }> = [];
+    const result = await scanCcFiles([file], item => progress.push(item));
+    expect(progress).toEqual([{ fileName: 'fixture.zip', index: 1, total: 1 }]);
     expect(result.errors).toHaveLength(0);
     expect(result.summaries).toHaveLength(1);
     expect(result.summaries[0].fileName).toBe('Furniture/fixture.package');
