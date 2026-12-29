@@ -93,28 +93,72 @@ function crc32ForTest(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-function makeStoredZip(name: string, payload: ArrayBuffer): ArrayBuffer {
-  const nameBytes = new TextEncoder().encode(name);
+function makeStoredZipBytes(
+  nameBytes: Uint8Array,
+  payload: ArrayBuffer,
+  options: { flags?: number; centralExtra?: Uint8Array } = {}
+): ArrayBuffer {
+  const flags = options.flags ?? 0;
+  const extra = options.centralExtra ?? new Uint8Array();
   const data = new Uint8Array(payload);
   const crc = crc32ForTest(data);
   const local = new Uint8Array(30 + nameBytes.length + data.length);
   const lv = new DataView(local.buffer);
-  lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true);
-  lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true);
-  lv.setUint32(22, data.length, true); lv.setUint16(26, nameBytes.length, true);
-  local.set(nameBytes, 30); local.set(data, 30 + nameBytes.length);
-  const central = new Uint8Array(46 + nameBytes.length);
+  lv.setUint32(0, 0x04034b50, true);
+  lv.setUint16(4, 20, true);
+  lv.setUint16(6, flags, true);
+  lv.setUint32(14, crc, true);
+  lv.setUint32(18, data.length, true);
+  lv.setUint32(22, data.length, true);
+  lv.setUint16(26, nameBytes.length, true);
+  local.set(nameBytes, 30);
+  local.set(data, 30 + nameBytes.length);
+
+  const central = new Uint8Array(46 + nameBytes.length + extra.length);
   const cv = new DataView(central.buffer);
-  cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
-  cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true);
-  cv.setUint32(24, data.length, true); cv.setUint16(28, nameBytes.length, true);
+  cv.setUint32(0, 0x02014b50, true);
+  cv.setUint16(4, 20, true);
+  cv.setUint16(6, 20, true);
+  cv.setUint16(8, flags, true);
+  cv.setUint32(16, crc, true);
+  cv.setUint32(20, data.length, true);
+  cv.setUint32(24, data.length, true);
+  cv.setUint16(28, nameBytes.length, true);
+  cv.setUint16(30, extra.length, true);
   central.set(nameBytes, 46);
-  const end = new Uint8Array(22); const ev = new DataView(end.buffer);
-  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, 1, true); ev.setUint16(10, 1, true);
-  ev.setUint32(12, central.length, true); ev.setUint32(16, local.length, true);
+  central.set(extra, 46 + nameBytes.length);
+
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, 1, true);
+  ev.setUint16(10, 1, true);
+  ev.setUint32(12, central.length, true);
+  ev.setUint32(16, local.length, true);
+
   const joined = new Uint8Array(local.length + central.length + end.length);
-  joined.set(local, 0); joined.set(central, local.length); joined.set(end, local.length + central.length);
+  joined.set(local, 0);
+  joined.set(central, local.length);
+  joined.set(end, local.length + central.length);
   return joined.buffer;
+}
+
+function makeStoredZip(name: string, payload: ArrayBuffer): ArrayBuffer {
+  return makeStoredZipBytes(new TextEncoder().encode(name), payload, { flags: 0x0800 });
+}
+
+function makeUnicodePathExtra(rawName: Uint8Array, unicodeName: string): Uint8Array {
+  const utf8 = new TextEncoder().encode(unicodeName);
+  const value = new Uint8Array(5 + utf8.length);
+  value[0] = 1;
+  new DataView(value.buffer).setUint32(1, crc32ForTest(rawName), true);
+  value.set(utf8, 5);
+  const field = new Uint8Array(4 + value.length);
+  const view = new DataView(field.buffer);
+  view.setUint16(0, 0x7075, true);
+  view.setUint16(2, value.length, true);
+  field.set(value, 4);
+  return field;
 }
 
 describe('ZIP package inventory', () => {
@@ -141,6 +185,28 @@ describe('ZIP package inventory', () => {
 
     const reopened = await readCcPackageBytes(file, 0);
     expect(scanDbpfPackage(reopened).resourceCount).toBe(1);
+  });
+
+  it('decodes legacy GBK names used by Chinese creator ZIPs', async () => {
+    const prefix = new Uint8Array([0xc8, 0xfd, 0xc9, 0xab, 0xdd, 0xc0]);
+    const suffix = new TextEncoder().encode('/fixture.package');
+    const rawName = new Uint8Array(prefix.length + suffix.length);
+    rawName.set(prefix, 0);
+    rawName.set(suffix, prefix.length);
+    const archive = makeStoredZipBytes(rawName, makePackage());
+    const result = await scanCcFiles([new File([archive], 'legacy.zip')]);
+    expect(result.errors).toHaveLength(0);
+    expect(result.summaries[0].fileName).toBe('三色堇/fixture.package');
+  });
+
+  it('prefers a valid Info-ZIP Unicode Path extra field', async () => {
+    const rawName = new TextEncoder().encode('old-name/fixture.package');
+    const unicodeName = '三色堇/fixture.package';
+    const extra = makeUnicodePathExtra(rawName, unicodeName);
+    const archive = makeStoredZipBytes(rawName, makePackage(), { centralExtra: extra });
+    const result = await scanCcFiles([new File([archive], 'unicode-path.zip')]);
+    expect(result.errors).toHaveLength(0);
+    expect(result.summaries[0].fileName).toBe(unicodeName);
   });
 
   it('reopens an individual .package without a ZIP entry index', async () => {
