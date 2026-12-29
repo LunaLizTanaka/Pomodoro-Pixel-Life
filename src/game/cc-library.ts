@@ -466,34 +466,39 @@ export function initializeCcLibrary(): void {
           activeConversions.delete(message.sourceId);
           if (activeConversions.size === 0) resetControls();
           void (async () => {
-            const blob = new Blob([message.glb], { type: 'model/gltf-binary' });
-            const record: CcLibraryAssetRecord = {
-              id: crypto.randomUUID(),
-              name: (message.packageName.split('/').pop() || 'sims-cc-object').replace(/\.package$/i, ''),
-              sourceFileName: message.fileName,
-              sourcePackageName: message.packageName,
-              createdAt: Date.now(),
-              glb: blob,
-              glbSize: blob.size
-            };
             const card = pendingCards.get(message.sourceId);
             const button = card?.querySelector<HTMLButtonElement>('.cc-convert-button');
+            const packageStem = (message.packageName.split('/').pop() || 'sims-cc-package').replace(/\\.package$/i, '');
+            const created: CcLibraryAssetRecord[] = message.assets.map(asset => {
+              const blob = new Blob([asset.glb], { type: 'model/gltf-binary' });
+              return {
+                id: crypto.randomUUID(),
+                name: packageStem + ' · ' + asset.name,
+                sourceFileName: message.fileName,
+                sourcePackageName: message.packageName,
+                createdAt: Date.now(),
+                glb: blob,
+                glbSize: blob.size
+              };
+            });
             try {
               const { database } = await import('./database');
-              await database.ccAssets.put(record);
-              renderSavedAsset(record, saved);
+              await database.ccAssets.bulkPut(created);
+              for (const record of created) renderSavedAsset(record, saved);
               if (button) {
-                button.textContent = 'GLB salvo na biblioteca';
+                button.textContent = created.length + ' GLB(s) separado(s) salvo(s)';
                 button.disabled = true;
               }
-              status.textContent = record.name + ' convertido e salvo localmente na Biblioteca de CC.';
+              status.textContent = created.length + ' modelo(s) separado(s) convertido(s) de ' +
+                packageStem + ' e salvo(s) individualmente na Biblioteca de CC.';
             } catch {
-              if (card) appendDownloadButton(card, record);
+              for (const record of created) if (card) appendDownloadButton(card, record);
               if (button) {
-                button.textContent = 'Conversão concluída';
+                button.textContent = created.length + ' GLB(s) convertido(s) · baixar';
                 button.disabled = true;
               }
-              status.textContent = 'O GLB foi convertido, mas o navegador não conseguiu salvar na biblioteca local. Use o botão de download no cartão.';
+              status.textContent = 'A conversão gerou ' + created.length +
+                ' GLB(s) separados, mas o navegador não conseguiu salvá-los na biblioteca local. Use os botões de download.';
             }
           })();
         }
