@@ -6,7 +6,7 @@ import {ACTIVITIES,NEED_META,SKILL_META,advanceActivity,applyActivityEffects,cre
 import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,type FurnitureRuntime,type InteractableObject} from './world';
 import type {LoadedAvatar} from './vrm-loader';
 import type {CharacterRecord,FurnitureInteractionId,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
-import {findNearestWalkablePoint,isPositionBlocked,moveWithFurnitureCollisions,ROOM_COLLIDERS,type Collider2D} from './collision';
+import {findNearestWalkablePoint,findPathAroundColliders,moveWithFurnitureCollisions,ROOM_WALK_BOUNDS,type Collider2D} from './collision';
 import {clampFurniturePosition,clampFurnitureScale,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
 
 const MAX_FILE_BYTES=100*1024*1024;
@@ -34,6 +34,7 @@ export class GameApp{
  private avatar:LoadedAvatar|null=null;
  private selected:InteractableObject|null=null;
  private destination:THREE.Vector3|null=null;
+ private movementPath:THREE.Vector3[]=[];
  private pendingActivityId:string|null=null;
  private frame=0;
  private timer=0;
@@ -212,7 +213,7 @@ export class GameApp{
   }
   this.world={...this.world,placedFurniture:(this.world.placedFurniture??[]).filter(item=>item.assetId!==detail.assetId),updatedAt:Date.now()};
   if(this.selectedPlacedFurnitureId&&(ids.has(this.selectedPlacedFurnitureId)||selectedRuntime?.assetId===detail.assetId)){
-   this.selectedPlacedFurnitureId=null;this.selected=null;this.pendingActivityId=null;this.destination=null;this.drawActions();
+   this.selectedPlacedFurnitureId=null;this.selected=null;this.pendingActivityId=null;this.clearMovement();this.drawActions();
   }
   this.refreshTargets();this.drawRoomFurniture();void this.saveWorld();
   this.say('Móvel excluído da biblioteca e removido dos cômodos.');
@@ -243,19 +244,17 @@ export class GameApp{
    this.selectedPlacedFurnitureId=null;
    this.selected=INTERACTABLES[id];
    if(this.buildMode){
-    this.destination=null;this.pendingActivityId=null;
+    this.clearMovement();this.pendingActivityId=null;
     this.drawActions();this.say(this.selected.title+' selecionado no modo Construção.');
     return;
    }
    this.pendingActivityId=null;
    this.drawRoomFurniture();
-   const colliders=this.getCurrentColliders();
-   const approach=findNearestWalkablePoint({x:this.selected.approach[0],z:this.selected.approach[1]},undefined,1.2,colliders);
-   if(!isPositionBlocked(approach,undefined,colliders)){
-    this.destination=new THREE.Vector3(THREE.MathUtils.clamp(approach.x,-3.25,3.25),0,THREE.MathUtils.clamp(approach.z,-2.72,2.72));
-   }else{
-    this.destination=null;
-    this.say('Não encontrei um espaço livre ao lado deste móvel.',true);
+   const approach={x:this.selected.approach[0],z:this.selected.approach[1]};
+   if(!this.planMovementTo(approach)){
+    this.drawActions();
+    this.say('Não encontrei um caminho livre até este móvel. Verifique o espaço ao redor dele.',true);
+    return;
    }
    this.drawActions();this.say(this.selected.title+' selecionado. Escolha uma ação no menu.');return;
   }
@@ -263,12 +262,16 @@ export class GameApp{
   if(ground){
    this.pendingActivityId=null;this.selectedPlacedFurnitureId=null;
    if(this.buildMode){
-    this.destination=null;this.selected=null;this.drawActions();this.drawRoomFurniture();return;
+    this.clearMovement();this.selected=null;this.drawActions();this.drawRoomFurniture();return;
    }
-   const desired={x:THREE.MathUtils.clamp(ground.point.x,-3.25,3.25),z:THREE.MathUtils.clamp(ground.point.z,-2.72,2.72)};
-   const walkable=findNearestWalkablePoint(desired,undefined,1.2,this.getCurrentColliders());
-   this.destination=new THREE.Vector3(walkable.x,0,walkable.z);
-   this.selected=null;this.drawActions();this.drawRoomFurniture();
+   const desired={x:THREE.MathUtils.clamp(ground.point.x,ROOM_WALK_BOUNDS.minX,ROOM_WALK_BOUNDS.maxX),z:THREE.MathUtils.clamp(ground.point.z,ROOM_WALK_BOUNDS.minZ,ROOM_WALK_BOUNDS.maxZ)};
+   this.selected=null;
+   if(!this.planMovementTo(desired)){
+    this.drawActions();
+    this.say('Não há passagem livre até esse ponto. Tente tocar em outra área do cômodo.',true);
+    return;
+   }
+   this.drawActions();this.drawRoomFurniture();
   }
  };
 
@@ -296,15 +299,20 @@ export class GameApp{
  }
 
  private getCurrentColliders():Collider2D[]{
-  const result:Collider2D[]=[...ROOM_COLLIDERS];
-  for(const [id,item] of this.placedFurniture){
-   item.root.updateMatrixWorld(true);
-   const bounds=new THREE.Box3().setFromObject(item.root);
-   if(bounds.isEmpty())continue;
+  // No fixed blockers belong to the empty starter room. Collision footprints
+  // are derived only from models that are actually present in the scene.
+  const result:Collider2D[]=[];
+  const addCollider=(id:string,root:THREE.Object3D):void=>{
+   root.updateMatrixWorld(true);
+   const bounds=new THREE.Box3().setFromObject(root);
+   if(bounds.isEmpty())return;
    const min=bounds.min,max=bounds.max;
-   if(max.x-min.x<0.04||max.z-min.z<0.04)continue;
-   result.push({id:'cc-'+id,minX:min.x,maxX:max.x,minZ:min.z,maxZ:max.z});
-  }
+   if(![min.x,max.x,min.z,max.z].every(Number.isFinite)||
+      max.x-min.x<0.04||max.z-min.z<0.04)return;
+   result.push({id,minX:min.x,maxX:max.x,minZ:min.z,maxZ:max.z});
+  };
+  for(const [id,item] of this.furniture)addCollider('default-'+id,item.root);
+  for(const [id,item] of this.placedFurniture)addCollider('cc-'+id,item.root);
   return result;
  }
 
@@ -498,7 +506,7 @@ export class GameApp{
   const hidden=new Set(this.world.hiddenDefaultFurniture??[]);if(hidden.has(id))return;
   this.removeDefaultFurnitureFromScene(id);hidden.add(id);
   if(this.selected?.id===id){
-   this.selected=null;this.destination=null;this.pendingActivityId=null;
+   this.selected=null;this.clearMovement();this.pendingActivityId=null;
    const current=this.world.currentActivity;
    if(current&&INTERACTABLES[id].actions.includes(current.id)){
     const updated:WorldState={...this.world};
@@ -599,24 +607,65 @@ export class GameApp{
   this.renderer.render(this.scene,this.camera);
  };
 
+ private planMovementTo(target:{x:number;z:number}):boolean{
+  const route=findPathAroundColliders(
+   {x:this.actor.position.x,z:this.actor.position.z},
+   target,
+   undefined,
+   this.getCurrentColliders(),
+   ROOM_WALK_BOUNDS
+  );
+  if(!route){this.clearMovement();return false;}
+  this.movementPath=route.map(point=>new THREE.Vector3(point.x,0,point.z));
+  this.destination=this.movementPath.length?this.movementPath[this.movementPath.length-1].clone():null;
+  if(this.movementPath.length===0)this.finishMovement();
+  return true;
+ }
+
+ private clearMovement():void{
+  this.destination=null;
+  this.movementPath=[];
+ }
+
  private moveCharacter(delta:number):void{
-  if(!this.destination)return;
-  const offset=this.destination.clone().sub(this.actor.position);offset.y=0;
+  if(!this.destination||this.movementPath.length===0||this.world.paused||this.buildMode)return;
+  const waypoint=this.movementPath[0];
+  const offset=waypoint.clone().sub(this.actor.position);offset.y=0;
   const distance=offset.length();
-  if(distance<.12){this.finishMovement();return;}
+  if(distance<.10){
+   this.movementPath.shift();
+   if(this.movementPath.length===0)this.finishMovement();
+   return;
+  }
   const direction=offset.normalize();
   const step=Math.min(distance,delta*2.2);
-  const moved=moveWithFurnitureCollisions(this.actor.position,{x:direction.x*step,z:direction.z*step},undefined,this.getCurrentColliders());
-  this.actor.position.x=THREE.MathUtils.clamp(moved.x,-3.25,3.25);
-  this.actor.position.z=THREE.MathUtils.clamp(moved.z,-2.72,2.72);
+  if(step<=0)return;
+  const previousX=this.actor.position.x,previousZ=this.actor.position.z;
+  const moved=moveWithFurnitureCollisions(
+   this.actor.position,
+   {x:direction.x*step,z:direction.z*step},
+   undefined,
+   this.getCurrentColliders()
+  );
+  const travelled=Math.hypot(moved.x-previousX,moved.z-previousZ);
+  if(travelled<0.0001){
+   this.clearMovement();
+   this.pendingActivityId=null;
+   this.drawActions();
+   this.say('O caminho foi bloqueado por um móvel. Escolha outro destino ou reorganize o cômodo.',true);
+   return;
+  }
+  this.actor.position.x=THREE.MathUtils.clamp(moved.x,ROOM_WALK_BOUNDS.minX,ROOM_WALK_BOUNDS.maxX);
+  this.actor.position.z=THREE.MathUtils.clamp(moved.z,ROOM_WALK_BOUNDS.minZ,ROOM_WALK_BOUNDS.maxZ);
   this.actor.rotation.y=Math.atan2(direction.x,direction.z);
-  if(this.destination&&Math.hypot(this.destination.x-this.actor.position.x,this.destination.z-this.actor.position.z)<.12){
-   this.finishMovement();
+  if(Math.hypot(waypoint.x-this.actor.position.x,waypoint.z-this.actor.position.z)<.10){
+   this.movementPath.shift();
+   if(this.movementPath.length===0)this.finishMovement();
   }
  }
 
  private finishMovement():void{
-  this.destination=null;
+  this.clearMovement();
   const queued=this.pendingActivityId;
   this.pendingActivityId=null;
   if(queued)void this.beginActivity(queued);
@@ -771,15 +820,28 @@ export class GameApp{
   if(this.world.paused){this.say('Retome a simulação antes de iniciar uma atividade.',true);return;}
   if(this.selected){
    const [x,z]=this.selected.approach;
-   const distance=Math.hypot(this.actor.position.x-x,this.actor.position.z-z);
+   const approach=findNearestWalkablePoint(
+    {x,z},undefined,1.2,this.getCurrentColliders(),ROOM_WALK_BOUNDS
+   );
+   if(!approach){
+    this.pendingActivityId=null;this.drawActions();
+    this.say('Não há um ponto livre para usar este móvel. Libere espaço ao redor dele.',true);
+    return;
+   }
+   const distance=Math.hypot(this.actor.position.x-approach.x,this.actor.position.z-approach.z);
    if(distance>.32){
     this.pendingActivityId=id;
-    this.destination=new THREE.Vector3(x,0,z);
+    if(!this.planMovementTo(approach)){
+     this.pendingActivityId=null;this.drawActions();
+     this.say('Não encontrei um caminho até o ponto de interação deste móvel.',true);
+     return;
+    }
     this.drawActions();
     this.say('A personagem está se aproximando de '+this.selected.title.toLowerCase()+'.');
     return;
    }
   }
+  this.clearMovement();
   this.pendingActivityId=null;
   try{
    this.world=startActivity(this.world,id);
