@@ -1,5 +1,6 @@
 import { scanDbpfPackage, type DbpfPackageSummary } from './dbpf';
 import { database, type CcLibraryAssetRecord } from './database';
+import { normalizeCcAssetManifest, getManifestAnchor } from './cc-metadata';
 
 const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
 const MAX_ENTRY_BYTES = 50 * 1024 * 1024;
@@ -311,7 +312,7 @@ export async function readCcPackageBytes(file: File, entryIndex?: number): Promi
 type CcWorkerResponse =
   | { type: 'progress'; fileName: string; index: number; total: number }
   | { type: 'complete'; result: CcScanResult }
-  | { type: 'converted'; sourceId: string; fileName: string; packageName: string; assets: Array<{ name: string; glb: ArrayBuffer }> }
+  | { type: 'converted'; sourceId: string; fileName: string; packageName: string; assets: Array<{ name: string; glb: ArrayBuffer; manifest: string }> }
   | { type: 'conversion-failure'; sourceId: string; message: string }
   | { type: 'failure'; message: string };
 
@@ -416,7 +417,7 @@ function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): vo
   const title = document.createElement('strong');
   title.textContent = record.name;
   const detail = document.createElement('small');
-  detail.textContent = 'GLB local · ' + (record.glbSize / (1024 * 1024)).toFixed(2) + ' MB · ' +
+  detail.textContent = 'GLB local · ' + getManifestAnchor(record.manifest).toUpperCase() + ' · ' + (record.glbSize / (1024 * 1024)).toFixed(2) + ' MB · ' +
     new Date(record.createdAt).toLocaleDateString('pt-BR');
   const preview = document.createElement('button');
   preview.type = 'button';
