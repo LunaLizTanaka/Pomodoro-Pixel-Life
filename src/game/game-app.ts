@@ -7,7 +7,7 @@ import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,
 import type {LoadedAvatar} from './vrm-loader';
 import type {CharacterRecord,FurnitureAnchor,FurnitureInteractionId,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
 import {findNearestWalkablePoint,findPathAroundColliders,moveWithFurnitureCollisions,ROOM_WALK_BOUNDS,type Collider2D} from './collision';
-import {clampFurnitureHeight,clampFurnitureLocalPosition,clampFurniturePosition,clampFurnitureScale,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
+import {clampFurnitureHeight,clampFurnitureLocalPosition,clampFurniturePosition,clampFurnitureScale,collectAttachedFurnitureIds,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
 import {defaultAnchorHeight,getContainerSlots,getManifestAnchor,getManifestSlotDecoSize,getPlacementFootprint,normalizeCcAssetManifest,type CcAssetManifest, type ResolvedContainerSlot} from './cc-metadata';
 
 const MAX_FILE_BYTES=100*1024*1024;
@@ -706,17 +706,7 @@ export class GameApp{
  }
 
  private collectFurnitureRemovalIds(roots:Iterable<string>):Set<string>{
-  const ids=new Set(roots);
-  let changed=true;
-  while(changed){
-   changed=false;
-   for(const placement of this.world.placedFurniture??[]){
-    if(placement.parentFurnitureId&&ids.has(placement.parentFurnitureId)&&!ids.has(placement.id)){
-     ids.add(placement.id);changed=true;
-    }
-   }
-  }
-  return ids;
+  return collectAttachedFurnitureIds(this.world.placedFurniture??[],roots);
  }
 
  private disposePlacedFurniture(ids:Set<string>):void{

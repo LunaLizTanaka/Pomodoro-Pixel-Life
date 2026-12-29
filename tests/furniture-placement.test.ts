@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampFurnitureHeight, clampFurnitureLocalPosition, clampFurniturePosition, clampFurnitureScale, normalizeFurniturePlacements, normalizeFurnitureRotation } from '../src/game/furniture-placement';
+import { clampFurnitureHeight, clampFurnitureLocalPosition, clampFurniturePosition, clampFurnitureScale, collectAttachedFurnitureIds, normalizeFurniturePlacements, normalizeFurnitureRotation } from '../src/game/furniture-placement';
 
 describe('furniture placement persistence', () => {
   it('treats older saves without a furniture list as an empty room edit list', () => {
@@ -26,6 +26,20 @@ describe('furniture placement persistence', () => {
   });
   it('normalizes rotations to one full turn', () => {
     expect(normalizeFurnitureRotation(Math.PI * 3)).toBeCloseTo(-Math.PI);
+  });
+  it('removes all nested furniture attachments with their container', () => {
+    const placements = normalizeFurniturePlacements([
+      { id: 'table', assetId: 'table-asset', name: 'Mesa', x: 0, y: 0, z: 0, rotation: 0 },
+      { id: 'box', assetId: 'box-asset', name: 'Caixa', x: 0, y: 0.8, z: 0, rotation: 0,
+        parentFurnitureId: 'table', parentSlotResourceKey: 'RSLT:1', parentSlotIndex: 0,
+        slotRotationRows: [1,0,0,0,1,0,0,0,1] },
+      { id: 'toy', assetId: 'toy-asset', name: 'Brinquedo', x: 0, y: 0.1, z: 0, rotation: 0,
+        parentFurnitureId: 'box', parentSlotResourceKey: 'RSLT:2', parentSlotIndex: 1,
+        slotRotationRows: [1,0,0,0,1,0,0,0,1] },
+      { id: 'lamp', assetId: 'lamp-asset', name: 'Luminária', x: 2, y: 1, z: 2, rotation: 0 }
+    ]);
+    expect([...collectAttachedFurnitureIds(placements, ['table'])].sort()).toEqual(['box','table','toy']);
+    expect([...collectAttachedFurnitureIds(placements, ['box'])].sort()).toEqual(['box','toy']);
   });
   it('clamps vertical placement to the room height', () => {
     expect(clampFurnitureHeight(-2)).toBe(0);

@@ -81,3 +81,23 @@ export function normalizeFurniturePlacements(value: unknown): FurniturePlacement
   }
   return result;
 }
+
+
+/** Returns the complete descendant tree for one or more furniture removals. */
+export function collectAttachedFurnitureIds(
+  placements: readonly FurniturePlacement[],
+  roots: Iterable<string>
+): Set<string> {
+  const ids = new Set(roots);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const placement of placements) {
+      if (placement.parentFurnitureId && ids.has(placement.parentFurnitureId) && !ids.has(placement.id)) {
+        ids.add(placement.id);
+        changed = true;
+      }
+    }
+  }
+  return ids;
+}
