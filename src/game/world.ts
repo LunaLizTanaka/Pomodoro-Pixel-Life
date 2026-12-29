@@ -16,75 +16,139 @@ function box(parent:THREE.Group,name:string,size:[number,number,number],pos:[num
  const mesh=new THREE.Mesh(new THREE.BoxGeometry(...size),mat(color));mesh.name=name;mesh.position.set(...pos);mesh.castShadow=shadow;mesh.receiveShadow=true;if(id)mesh.userData.interaction=id;parent.add(mesh);return mesh;
 }
 export function createRoom(scene:THREE.Scene):THREE.Mesh{
- const floor=new THREE.Mesh(new THREE.PlaneGeometry(12,10),mat(colors.floor));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+ // Compact starter bedroom: dimensions and furniture positions are in metres.
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(7,6),mat(colors.floor));
+ floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+
  const room=new THREE.Group();
- box(room,'Parede do fundo',[12,6,.2],[0,3,-5],colors.wall,undefined,false);
- box(room,'Parede esquerda',[.2,6,10],[-6,3,0],colors.wall,undefined,false);
- box(room,'Rodapé',[12,.18,.22],[0,.12,-4.84],colors.trim,undefined,false);
- box(room,'Janela',[2.45,1.85,.03],[-.15,3.65,-4.73],colors.blue,undefined,false);
- box(room,'Tapete',[3.3,.035,2.4],[.1,.025,.15],0xe8cbd1,undefined,false);scene.add(room);
+ box(room,'Parede do fundo',[7,2.8,.18],[0,1.4,-3],colors.wall,undefined,false);
+ box(room,'Parede esquerda',[.18,2.8,6],[-3.5,1.4,0],colors.wall,undefined,false);
+ box(room,'Rodapé',[7,.12,.2],[0,.08,-2.88],colors.trim,undefined,false);
+ box(room,'Janela',[1.65,1.15,.025],[-.55,1.95,-2.89],colors.blue,undefined,false);
+ box(room,'Tapete',[2.7,.025,1.9],[.05,.02,.45],0xe8cbd1,undefined,false);
+ scene.add(room);
+
+ // Procedural fallbacks are intentionally kept while external/local GLBs load.
  const bed=new THREE.Group();bed.userData.fallbackFurniture='bed';
- box(bed,'Estrutura da cama',[2.35,.3,3.15],[-3.25,.22,-2.65],colors.dark,'bed');
- box(bed,'Colchão',[2.22,.28,3.02],[-3.25,.48,-2.65],colors.cream,'bed');
- box(bed,'Travesseiro',[1.35,.18,.72],[-3.25,.72,-3.68],colors.pink,'bed');
- box(bed,'Cobertor',[2.18,.12,1.75],[-3.25,.68,-1.95],colors.rose,'bed');scene.add(bed);
+ box(bed,'Estrutura da cama',[1.78,.24,2.22],[-1.85,.18,-1.58],colors.dark,'bed');
+ box(bed,'Colchão',[1.66,.22,2.12],[-1.85,.40,-1.58],colors.cream,'bed');
+ box(bed,'Travesseiro',[1.1,.12,.42],[-1.85,.57,-2.36],colors.pink,'bed');
+ box(bed,'Cobertor',[1.62,.08,1.12],[-1.85,.55,-1.25],colors.rose,'bed');
+ scene.add(bed);
+
  const desk=new THREE.Group();desk.userData.fallbackFurniture='desk';
- box(desk,'Mesa',[2.65,.18,1.25],[2.9,1.15,-3.95],colors.wood,'desk');
- for(const x of [1.85,3.95])box(desk,'Pé',[.14,1.1,.14],[x,.58,-3.95],colors.dark,'desk');
- box(desk,'Notebook',[.9,.62,.07],[2.9,1.61,-4.28],0x515c6c,'desk');box(desk,'Cadeira',[.9,.2,.85],[2.9,.62,-2.62],colors.pink,'desk');scene.add(desk);
- const kitchen=new THREE.Group();box(kitchen,'Balcão',[2.1,1.05,.9],[-4.45,.58,2.65],colors.cream,'kitchen');box(kitchen,'Tampo',[2.2,.14,1],[-4.45,1.14,2.65],colors.wood,'kitchen');scene.add(kitchen);
- const sofa=new THREE.Group();sofa.userData.fallbackFurniture='sofa';box(sofa,'Sofá',[2.8,.62,1.15],[.15,.52,3.55],colors.rose,'sofa');box(sofa,'Encosto',[2.8,1.15,.34],[.15,1.05,4],colors.pink,'sofa');scene.add(sofa);
- const phone=new THREE.Group();phone.userData.fallbackFurniture='phone';box(phone,'Mesinha',[.9,.85,.8],[1.9,.48,2.1],colors.wood,'phone');box(phone,'Celular',[.25,.08,.45],[1.9,.95,2.1],0x424a58,'phone');scene.add(phone);
+ box(desk,'Mesa',[1.4,.07,.7],[1.78,.71,-2.25],colors.wood,'desk');
+ for(const x of [1.18,2.38])for(const z of [-2.52,-1.98])
+  box(desk,'Pé da mesa',[.055,.68,.055],[x,.34,z],colors.dark,'desk');
+ box(desk,'Cadeira',[.48,.12,.48],[1.78,.46,-1.32],colors.pink,'desk');
+ box(desk,'Encosto da cadeira',[.48,.55,.08],[1.78,.72,-1.55],colors.pink,'desk');
+ box(desk,'Notebook',[.48,.32,.04],[1.78,.9,-2.48],0x515c6c,'desk');
+ scene.add(desk);
+
+ const kitchen=new THREE.Group();kitchen.userData.fallbackFurniture='kitchen';
+ box(kitchen,'Balcão',[1.15,.82,.62],[-2.55,.43,1.65],colors.cream,'kitchen');
+ box(kitchen,'Tampo',[1.22,.07,.68],[-2.55,.86,1.65],colors.wood,'kitchen');
+ scene.add(kitchen);
+
+ const sofa=new THREE.Group();sofa.userData.fallbackFurniture='sofa';
+ box(sofa,'Assento do sofá',[2.5,.38,.92],[0,.22,2.38],colors.rose,'sofa');
+ box(sofa,'Encosto do sofá',[2.5,.72,.2],[0,.68,2.76],colors.pink,'sofa');
+ box(sofa,'Braço esquerdo',[.22,.58,.92],[-1.14,.48,2.38],colors.pink,'sofa');
+ box(sofa,'Braço direito',[.22,.58,.92],[1.14,.48,2.38],colors.pink,'sofa');
+ scene.add(sofa);
+
+ const phone=new THREE.Group();phone.userData.fallbackFurniture='phone';
+ box(phone,'Mesa de centro',[1.0,.4,.58],[0,.2,1.25],colors.wood,'phone');
+ box(phone,'Celular',[.14,.025,.25],[0,.415,1.25],0x424a58,'phone');
+ scene.add(phone);
+
  const bathroom=new THREE.Group();
- box(bathroom,'Base do chuveiro',[1.7,.16,1.5],[4.3,.09,-.6],colors.cream,'bathroom');
- box(bathroom,'Painel do chuveiro',[1.7,2.1,.08],[4.3,1.1,-1.32],colors.blue,'bathroom');
- box(bathroom,'Lateral do chuveiro',[.08,2.1,1.45],[5.12,1.1,-.6],colors.blue,'bathroom');
- box(bathroom,'Pia',[.95,.72,.55],[4.45,.43,1.1],colors.cream,'bathroom');
- box(bathroom,'Tampo da pia',[1.02,.12,.62],[4.45,.84,1.1],colors.blue,'bathroom');
+ box(bathroom,'Base do chuveiro',[1.1,.08,1.0],[2.55,.04,.28],colors.cream,'bathroom');
+ box(bathroom,'Painel do chuveiro',[1.1,1.95,.07],[2.55,.98,-.2],colors.blue,'bathroom');
+ box(bathroom,'Lateral do chuveiro',[.07,1.95,.95],[3.05,.98,.28],colors.blue,'bathroom');
+ box(bathroom,'Pia',[.62,.68,.42],[2.55,.34,1.68],colors.cream,'bathroom');
+ box(bathroom,'Tampo da pia',[.68,.07,.48],[2.55,.72,1.68],colors.blue,'bathroom');
  scene.add(bathroom);
- const plant=new THREE.Group();
- const pot=new THREE.Mesh(new THREE.CylinderGeometry(.24,.3,.48,16),mat(0xc28e7f));
- pot.position.set(-4.7,.24,-.1);pot.castShadow=true;pot.userData.interaction='plant';plant.add(pot);
+
+ const plant=new THREE.Group();plant.userData.fallbackFurniture='plant';
+ const pot=new THREE.Mesh(new THREE.CylinderGeometry(.16,.2,.32,12),mat(0xc28e7f));
+ pot.position.set(-2.75,.16,.12);pot.castShadow=true;pot.userData.interaction='plant';plant.add(pot);
  for(let index=0;index<5;index++){
-  const leaf=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),mat(colors.green));
+  const leaf=new THREE.Mesh(new THREE.SphereGeometry(.15,10,8),mat(colors.green));
   leaf.scale.set(.65,1.35,.65);
-  leaf.position.set(-4.7+Math.cos(index*1.25)*.2,.68+(index%2)*.1,-.1+Math.sin(index*1.25)*.18);
+  leaf.position.set(-2.75+Math.cos(index*1.25)*.14,.43+(index%2)*.06,.12+Math.sin(index*1.25)*.13);
   leaf.castShadow=true;leaf.userData.interaction='plant';plant.add(leaf);
  }
  scene.add(plant);
  return floor;
 }
 
+export interface FurnitureRuntime{
+ id:string;
+ root:THREE.Group;
+ mixer:THREE.AnimationMixer;
+ clipNames:string[];
+ update:(deltaSeconds:number)=>void;
+ play:(clipName:string)=>boolean;
+}
+
+/**
+ * CC0 functional test assets. The current set is realistic (not final Maxis Match art direction);
+ * the Aline pastel/soft CC0 pack is documented as the preferred visual reference in the asset library.
+ */
 const FURNITURE_ASSETS = [
- {id:'bed',url:'https://cdn.3dassets.dev/assets/38770/v1/model.glb',position:[-3.25,0,-2.65] as [number,number,number],rotation:0},
- {id:'desk',url:'https://cdn.3dassets.dev/assets/38795/v1/model.glb',position:[2.9,0,-3.95] as [number,number,number],rotation:0},
- {id:'sofa',url:'https://cdn.3dassets.dev/assets/38778/v1/model.glb',position:[.15,0,3.55] as [number,number,number],rotation:Math.PI},
- {id:'phone',url:'https://cdn.3dassets.dev/assets/38790/v1/model.glb',position:[1.9,0,2.1] as [number,number,number],rotation:0}
+ {id:'bed',url:'https://cdn.3dassets.dev/assets/38770/v1/model.glb',position:[-1.85,0,-1.58] as [number,number,number],rotation:0},
+ {id:'desk',url:'https://cdn.3dassets.dev/assets/38795/v1/model.glb',position:[1.78,0,-2.25] as [number,number,number],rotation:0},
+ {id:'sofa',url:'https://cdn.3dassets.dev/assets/38778/v1/model.glb',position:[0,0,2.38] as [number,number,number],rotation:0},
+ {id:'phone',url:'https://cdn.3dassets.dev/assets/38790/v1/model.glb',position:[0,0,1.25] as [number,number,number],rotation:0}
 ] as const;
 
-/** Loads CC0 GLB furniture and preserves the procedural placeholder if a request fails. */
-export async function loadFurnitureAssets(scene:THREE.Scene):Promise<void>{
+/** Loads GLB furniture with its embedded animation clips and leaves the procedural fallback on errors. */
+export async function loadFurnitureAssets(scene:THREE.Scene):Promise<FurnitureRuntime[]>{
  const loader=new GLTFLoader();
+ const loaded:FurnitureRuntime[]=[];
  await Promise.all(FURNITURE_ASSETS.map(async asset=>{
   try{
    const gltf=await loader.loadAsync(asset.url);
    const model=gltf.scene;
-   model.name='Móvel externo: '+asset.id;
-   model.position.set(...asset.position);
-   model.rotation.y=asset.rotation;
+   model.name='Móvel CC0 provisório: '+asset.id;
    model.traverse(object=>{
     if(object instanceof THREE.Mesh){object.castShadow=true;object.receiveShadow=true;}
    });
+   const wrapper=new THREE.Group();
+   wrapper.name=asset.id;
+   wrapper.position.set(...asset.position);
+   wrapper.rotation.y=asset.rotation;
+   wrapper.userData.interaction=asset.id;
+   wrapper.userData.furnitureId=asset.id;
+   wrapper.add(model);
    const fallback=scene.children.find(child=>child.userData.fallbackFurniture===asset.id);
    if(fallback)scene.remove(fallback);
-   const wrapper=new THREE.Group();
-   wrapper.userData.interaction=asset.id;
-   wrapper.add(model);
    scene.add(wrapper);
+   const mixer=new THREE.AnimationMixer(model);
+   const runtime:FurnitureRuntime={
+    id:asset.id,
+    root:wrapper,
+    mixer,
+    clipNames:gltf.animations.map(clip=>clip.name),
+    update:(deltaSeconds:number)=>mixer.update(deltaSeconds),
+    play:(clipName:string)=>{
+     const clip=gltf.animations.find(candidate=>candidate.name.toLowerCase()===clipName.toLowerCase());
+     if(!clip)return false;
+     const action=mixer.clipAction(clip);
+     action.reset();
+     action.setLoop(THREE.LoopOnce,1);
+     action.clampWhenFinished=true;
+     action.play();
+     return true;
+    }
+   };
+   loaded.push(runtime);
   }catch(error){
-   console.warn('Não foi possível carregar '+asset.id+'; mantendo o modelo provisório.',error);
+   console.warn('Não foi possível carregar o móvel '+asset.id+'; mantendo o modelo provisório.',error);
   }
  }));
+ return loaded;
 }
 
 export function createPlaceholderCharacter():THREE.Group{
