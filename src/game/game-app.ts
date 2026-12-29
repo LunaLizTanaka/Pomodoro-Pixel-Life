@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {database} from './database';
-import {ACTIVITIES,NEED_META,SKILL_META,advanceActivity,applyActivityEffects,createDefaultCharacter,createDefaultWorld,formatGameTime,startActivity,tickCharacter,tickWorld} from './simulation';
+import {ACTIVITIES,NEED_META,SKILL_META,advanceActivity,applyActivityEffects,createDefaultCharacter,createDefaultWorld,formatGameTime,restoreWorldAfterReload,startActivity,tickCharacter,tickWorld} from './simulation';
 import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,type FurnitureRuntime,type InteractableObject} from './world';
 import type {LoadedAvatar} from './vrm-loader';
 import type {CharacterRecord,FurnitureInteractionId,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
@@ -81,7 +81,7 @@ export class GameApp{
    await database.open();this.persistenceReady=true;
    const storedWorld=await database.world.get('main');
    this.world=storedWorld
-    ?{...storedWorld,placedFurniture:normalizeFurniturePlacements(storedWorld.placedFurniture)}
+    ?{...restoreWorldAfterReload(storedWorld),placedFurniture:normalizeFurniturePlacements(storedWorld.placedFurniture)}
     :createDefaultWorld();
    await database.world.put(this.world);
    for(const id of this.world.hiddenDefaultFurniture??[])this.removeDefaultFurnitureFromScene(id);
@@ -546,13 +546,25 @@ export class GameApp{
  private toggleBuildMode():void{
   if(this.buildMode){
    this.buildMode=false;
-   this.world={...this.world,paused:this.buildModeWasPaused,updatedAt:Date.now()};
+   const previousPause=this.world.buildModePreviousPaused;
+   const restored:WorldState={
+    ...this.world,
+    paused:typeof previousPause==='boolean'?previousPause:this.buildModeWasPaused,
+    updatedAt:Date.now()
+   };
+   delete restored.buildModePreviousPaused;
+   this.world=restored;
   }else{
    this.buildModeWasPaused=this.world.paused;
    this.buildMode=true;
    this.clearMovement();
    this.pendingActivityId=null;
-   this.world={...this.world,paused:true,updatedAt:Date.now()};
+   this.world={
+    ...this.world,
+    paused:true,
+    buildModePreviousPaused:this.buildModeWasPaused,
+    updatedAt:Date.now()
+   };
   }
   document.body.classList.toggle('is-build-mode',this.buildMode);
   const button=this.el<HTMLButtonElement>('build-mode-toggle');
