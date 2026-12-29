@@ -1,8 +1,10 @@
 import './ui/styles.css';
 import { GameApp } from './game/game-app';
+import { initializeCcLibrary } from './game/cc-library';
 
 const loading = document.getElementById('scene-loading');
 try {
+  initializeCcLibrary();
   const game = new GameApp();
   await game.initialize();
   loading?.classList.add('is-hidden');
