@@ -1,13 +1,17 @@
 import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {database} from './database';
 import {ACTIVITIES,NEED_META,SKILL_META,advanceActivity,applyActivityEffects,createDefaultCharacter,createDefaultWorld,formatGameTime,startActivity,tickCharacter,tickWorld} from './simulation';
 import {createPlaceholderCharacter,createRoom,loadFurnitureAssets,INTERACTABLES,type FurnitureRuntime,type InteractableObject} from './world';
 import {loadVrmAvatar,type LoadedAvatar} from './vrm-loader';
-import type {CharacterRecord,NeedState,SkillId,WorldState} from './types';
-import {findNearestWalkablePoint,isPositionBlocked,moveWithFurnitureCollisions} from './collision';
+import type {CharacterRecord,FurniturePlacement,NeedState,SkillId,WorldState} from './types';
+import {findNearestWalkablePoint,isPositionBlocked,moveWithFurnitureCollisions,ROOM_COLLIDERS,type Collider2D} from './collision';
+import {clampFurniturePosition,normalizeFurniturePlacements,normalizeFurnitureRotation} from './furniture-placement';
 
 const MAX_FILE_BYTES=100*1024*1024;
+
+interface PlacedFurnitureRuntime { root: THREE.Group; assetId: string; name: string; }
 
 export class GameApp{
  private canvas:HTMLCanvasElement;
@@ -21,6 +25,9 @@ export class GameApp{
  private actor=new THREE.Group();
  private targets:THREE.Object3D[]=[];
  private furniture=new Map<string,FurnitureRuntime>();
+ private placedFurniture=new Map<string,PlacedFurnitureRuntime>();
+ private selectedPlacedFurnitureId:string|null=null;
+ private gltfLoader=new GLTFLoader();
  private character=createDefaultCharacter();
  private world:WorldState=createDefaultWorld();
  private avatar:LoadedAvatar|null=null;
@@ -65,8 +72,13 @@ export class GameApp{
    this.furniture=new Map(loadedFurniture.map(item=>[item.id,item]));
    this.targets=[];this.scene.traverse(object=>{if(object.userData.interaction)this.targets.push(object);});
    await database.open();this.persistenceReady=true;
-   this.world=(await database.world.get('main'))??createDefaultWorld();
+   const storedWorld=await database.world.get('main');
+   this.world=storedWorld
+    ?{...storedWorld,placedFurniture:normalizeFurniturePlacements(storedWorld.placedFurniture)}
+    :createDefaultWorld();
    await database.world.put(this.world);
+   await this.restorePlacedFurniture();
+   this.drawRoomFurniture();
    const records=await database.characters.orderBy('createdAt').toArray();
    this.fillCharacterSelect(records);
    const active=records.find(item=>item.id===this.world.activeCharacterId)??records[0];
@@ -91,10 +103,20 @@ export class GameApp{
 
  private bindEvents():void{
   window.addEventListener('resize',this.onResize);
+  window.addEventListener('ppl:place-cc-asset',this.onPlaceCcAsset);
   this.canvas.addEventListener('pointerdown',this.onPointerDown);
   this.canvas.addEventListener('pointerup',this.onPointerUp);
   this.el('save-character-button').addEventListener('click',()=>void this.saveCharacter());
   this.el('close-object-menu').addEventListener('click',()=>{this.selected=null;this.drawActions();});
+  document.querySelectorAll<HTMLButtonElement>('[data-room-dx],[data-room-dz]').forEach(button=>{
+   button.addEventListener('click',()=>this.moveSelectedFurniture(
+    Number(button.dataset.roomDx)||0,Number(button.dataset.roomDz)||0
+   ));
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-room-rotate]').forEach(button=>{
+   button.addEventListener('click',()=>this.rotateSelectedFurniture(Number(button.dataset.roomRotate)||0));
+  });
+  this.el('room-furniture-remove').addEventListener('click',()=>void this.removeSelectedFurniture());
   this.el<HTMLSelectElement>('character-select').addEventListener('change',event=>{
    const id=(event.currentTarget as HTMLSelectElement).value;if(id)void this.selectCharacter(id);
   });
@@ -110,6 +132,10 @@ export class GameApp{
  }
 
  private onResize=():void=>this.resize();
+ private onPlaceCcAsset=(event:Event):void=>{
+  const detail=(event as CustomEvent<{assetId?:string;name?:string}>).detail;
+  if(detail?.assetId)void this.placeCcAsset(detail.assetId,detail.name||'Móvel personalizado');
+ };
  private onPointerDown=(event:PointerEvent):void=>{this.dragStart={x:event.clientX,y:event.clientY};};
  private onPointerUp=(event:PointerEvent):void=>{
   const start=this.dragStart;this.dragStart=null;
@@ -117,13 +143,25 @@ export class GameApp{
   const rect=this.canvas.getBoundingClientRect();
   this.pointer.set(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
   this.raycaster.setFromCamera(this.pointer,this.camera);
-  const hit=this.raycaster.intersectObjects(this.targets,true).find(item=>this.getInteraction(item.object));
+  const hit=this.raycaster.intersectObjects(this.targets,true).find(item=>
+   this.getInteraction(item.object)||this.getPlacedFurnitureId(item.object)
+  );
   if(hit){
+   const placedId=this.getPlacedFurnitureId(hit.object);
+   if(placedId){
+    this.selectedPlacedFurnitureId=placedId;
+    this.selected=null;this.pendingActivityId=null;
+    this.drawActions();this.drawRoomFurniture();
+    this.say('Móvel personalizado selecionado. Use os controles de edição na lateral.');
+    return;
+   }
    const id=this.getInteraction(hit.object);if(!id)return;
+   this.selectedPlacedFurnitureId=null;
    this.selected=INTERACTABLES[id];
    this.pendingActivityId=null;
-   const approach=findNearestWalkablePoint({x:this.selected.approach[0],z:this.selected.approach[1]});
-   if(!isPositionBlocked(approach)){
+   const colliders=this.getCurrentColliders();
+   const approach=findNearestWalkablePoint({x:this.selected.approach[0],z:this.selected.approach[1]},undefined,1.2,colliders);
+   if(!isPositionBlocked(approach,undefined,colliders)){
     this.destination=new THREE.Vector3(THREE.MathUtils.clamp(approach.x,-3.25,3.25),0,THREE.MathUtils.clamp(approach.z,-2.72,2.72));
    }else{
     this.destination=null;
@@ -133,11 +171,11 @@ export class GameApp{
   }
   const ground=this.raycaster.intersectObject(this.floor,false)[0];
   if(ground){
-   this.pendingActivityId=null;
+   this.pendingActivityId=null;this.selectedPlacedFurnitureId=null;
    const desired={x:THREE.MathUtils.clamp(ground.point.x,-3.25,3.25),z:THREE.MathUtils.clamp(ground.point.z,-2.72,2.72)};
-   const walkable=findNearestWalkablePoint(desired);
+   const walkable=findNearestWalkablePoint(desired,undefined,1.2,this.getCurrentColliders());
    this.destination=new THREE.Vector3(walkable.x,0,walkable.z);
-   this.selected=null;this.drawActions();
+   this.selected=null;this.drawActions();this.drawRoomFurniture();
   }
  };
 
@@ -147,6 +185,170 @@ export class GameApp{
    if(id&&id in INTERACTABLES)return id;
   }
   return null;
+ }
+
+ private getPlacedFurnitureId(object:THREE.Object3D):string|null{
+  for(let node:THREE.Object3D|null=object;node;node=node.parent){
+   const id=node.userData.ccPlacedFurnitureId;
+   if(typeof id==='string')return id;
+  }
+  return null;
+ }
+
+ private refreshTargets():void{
+  this.targets=[];
+  this.scene.traverse(object=>{
+   if(object.userData.interaction||object.userData.ccPlacedFurnitureId)this.targets.push(object);
+  });
+ }
+
+ private getCurrentColliders():Collider2D[]{
+  const result:Collider2D[]=[...ROOM_COLLIDERS];
+  for(const [id,item] of this.placedFurniture){
+   item.root.updateMatrixWorld(true);
+   const bounds=new THREE.Box3().setFromObject(item.root);
+   if(bounds.isEmpty())continue;
+   const min=bounds.min,max=bounds.max;
+   if(max.x-min.x<0.04||max.z-min.z<0.04)continue;
+   result.push({id:'cc-'+id,minX:min.x,maxX:max.x,minZ:min.z,maxZ:max.z});
+  }
+  return result;
+ }
+
+ private async restorePlacedFurniture():Promise<void>{
+  for(const placement of this.world.placedFurniture??[]){
+   try{await this.loadPlacedFurnitureRuntime(placement);}
+   catch(error){console.warn('Móvel personalizado não pôde ser restaurado: '+placement.name,error);}
+  }
+  this.refreshTargets();
+ }
+
+ private getFurnitureTargetDimension(name:string):number{
+  const normalized=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(/bed|cama/.test(normalized))return 1.9;
+  if(/door|porta/.test(normalized))return 1.9;
+  if(/desk|mesa|cabinet|gabinete|shelf|estante|wardrobe|armario|dresser/.test(normalized))return 1.3;
+  if(/pillow|travesseiro|cushion|almofada|lamp|luminaria|frame|quadro|photo|towel|toalha/.test(normalized))return .78;
+  return 1.12;
+ }
+
+ private async loadPlacedFurnitureRuntime(placement:FurniturePlacement):Promise<boolean>{
+  const record=await database.ccAssets.get(placement.assetId);
+  if(!record)return false;
+  const objectUrl=URL.createObjectURL(record.glb);
+  let gltf;
+  try{gltf=await this.gltfLoader.loadAsync(objectUrl);}
+  finally{URL.revokeObjectURL(objectUrl);}
+  const model=gltf.scene;model.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(model);
+  const size=bounds.getSize(new THREE.Vector3());
+  const maxDimension=Math.max(size.x,size.y,size.z);
+  if(!Number.isFinite(maxDimension)||maxDimension<=0)throw new Error('O GLB não contém uma malha com dimensões válidas.');
+  const center=bounds.getCenter(new THREE.Vector3());
+  const scale=this.getFurnitureTargetDimension(record.name)/maxDimension;
+  model.scale.setScalar(scale);
+  model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+  model.traverse(object=>{
+   if(object instanceof THREE.Mesh){object.castShadow=true;object.receiveShadow=true;}
+  });
+  const root=new THREE.Group();
+  root.name=placement.name;root.position.set(placement.x,0,placement.z);root.rotation.y=placement.rotation;
+  root.userData.ccPlacedFurnitureId=placement.id;root.add(model);this.scene.add(root);
+  this.placedFurniture.set(placement.id,{root,assetId:placement.assetId,name:placement.name});
+  return true;
+ }
+
+ private async placeCcAsset(assetId:string,name:string):Promise<void>{
+  if(!this.persistenceReady){this.say('O armazenamento local ainda não está pronto.',true);return;}
+  if(this.placedFurniture.size>=100){this.say('O cômodo atingiu o limite de 100 móveis personalizados.',true);return;}
+  const index=this.placedFurniture.size;
+  const slot=clampFurniturePosition(-.95+(index%4)*.62,-.45+(Math.floor(index/4)%4)*.62);
+  const placement:FurniturePlacement={id:crypto.randomUUID(),assetId,name:name.slice(0,180),x:slot.x,z:slot.z,rotation:0};
+  try{
+   const loaded=await this.loadPlacedFurnitureRuntime(placement);
+   if(!loaded){this.say('Este modelo não está mais na Biblioteca de CC. Importe ou converta o pacote novamente.',true);return;}
+   this.world={...this.world,placedFurniture:[...(this.world.placedFurniture??[]),placement],updatedAt:Date.now()};
+   this.selectedPlacedFurnitureId=placement.id;
+   this.refreshTargets();this.drawRoomFurniture();this.drawActions();
+   await this.saveWorld();this.say(name+' foi colocado no cômodo e salvo neste navegador.');
+  }catch(error){this.say('Não foi possível colocar o móvel: '+this.errorText(error),true);}
+ }
+
+ private drawRoomFurniture():void{
+  const list=this.el<HTMLDivElement>('room-furniture-list');
+  const controls=this.el<HTMLDivElement>('room-furniture-controls');
+  const selectedLabel=this.el<HTMLElement>('room-furniture-selected');
+  list.replaceChildren();
+  const placements=this.world.placedFurniture??[];
+  if(placements.length===0){
+   const note=document.createElement('small');note.className='helper-text';
+   note.textContent='Nenhum móvel personalizado colocado. Converta um pacote e use “Colocar no cômodo”.';list.append(note);
+  }
+  for(const placement of placements){
+   const card=document.createElement('article');
+   card.className='cc-result-item room-furniture-item'+(placement.id===this.selectedPlacedFurnitureId?' is-selected':'');
+   const title=document.createElement('strong');title.textContent=placement.name;
+   const detail=document.createElement('small');
+   detail.textContent=this.placedFurniture.has(placement.id)
+    ?'Posição: '+placement.x.toFixed(2)+', '+placement.z.toFixed(2)
+    :'Modelo não disponível na biblioteca local.';
+   const select=document.createElement('button');select.type='button';select.className='room-furniture-select';
+   select.textContent=placement.id===this.selectedPlacedFurnitureId?'Selecionado':'Editar móvel';
+   select.addEventListener('click',()=>{
+    this.selectedPlacedFurnitureId=placement.id;this.selected=null;
+    this.drawRoomFurniture();this.drawActions();
+   });
+   card.append(title,detail,select);list.append(card);
+  }
+  const current=placements.find(item=>item.id===this.selectedPlacedFurnitureId);
+  controls.hidden=!current;selectedLabel.textContent=current?current.name:'';
+ }
+
+ private async saveFurniturePlacements(placements:FurniturePlacement[]):Promise<void>{
+  this.world={...this.world,placedFurniture:normalizeFurniturePlacements(placements),updatedAt:Date.now()};
+  this.drawRoomFurniture();await this.saveWorld();
+ }
+
+ private moveSelectedFurniture(dx:number,dz:number):void{
+  const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
+  const runtime=current?this.placedFurniture.get(current.id):undefined;
+  if(!current||!runtime)return;
+  const position=clampFurniturePosition(current.x+dx,current.z+dz);
+  runtime.root.position.x=position.x;runtime.root.position.z=position.z;
+  void this.saveFurniturePlacements((this.world.placedFurniture??[]).map(item=>
+   item.id===current.id?{...item,x:position.x,z:position.z}:item
+  ));
+ }
+
+ private rotateSelectedFurniture(amount:number):void{
+  const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
+  const runtime=current?this.placedFurniture.get(current.id):undefined;
+  if(!current||!runtime)return;
+  const rotation=normalizeFurnitureRotation(current.rotation+amount);
+  runtime.root.rotation.y=rotation;
+  void this.saveFurniturePlacements((this.world.placedFurniture??[]).map(item=>
+   item.id===current.id?{...item,rotation}:item
+  ));
+ }
+
+ private async removeSelectedFurniture():Promise<void>{
+  const id=this.selectedPlacedFurnitureId;if(!id)return;
+  const runtime=this.placedFurniture.get(id);
+  if(runtime){
+   this.scene.remove(runtime.root);
+   runtime.root.traverse(object=>{
+    if(!(object instanceof THREE.Mesh))return;
+    object.geometry.dispose();
+    for(const material of (Array.isArray(object.material)?object.material:[object.material])){
+     for(const value of Object.values(material))if(value instanceof THREE.Texture)value.dispose();
+     material.dispose();
+    }
+   });
+   this.placedFurniture.delete(id);
+  }
+  this.selectedPlacedFurnitureId=null;this.refreshTargets();
+  await this.saveFurniturePlacements((this.world.placedFurniture??[]).filter(item=>item.id!==id));
+  this.say('Móvel removido do cômodo. O modelo continua salvo na Biblioteca de CC.');
  }
 
  private resize():void{
@@ -172,7 +374,7 @@ export class GameApp{
   if(distance<.12){this.finishMovement();return;}
   const direction=offset.normalize();
   const step=Math.min(distance,delta*2.2);
-  const moved=moveWithFurnitureCollisions(this.actor.position,{x:direction.x*step,z:direction.z*step});
+  const moved=moveWithFurnitureCollisions(this.actor.position,{x:direction.x*step,z:direction.z*step},undefined,this.getCurrentColliders());
   this.actor.position.x=THREE.MathUtils.clamp(moved.x,-3.25,3.25);
   this.actor.position.z=THREE.MathUtils.clamp(moved.z,-2.72,2.72);
   this.actor.rotation.y=Math.atan2(direction.x,direction.z);
@@ -395,7 +597,9 @@ export class GameApp{
  destroy():void{
   this.disposed=true;window.clearInterval(this.timer);window.cancelAnimationFrame(this.frame);
   window.removeEventListener('resize',this.onResize);this.canvas.removeEventListener('pointerdown',this.onPointerDown);
-  this.canvas.removeEventListener('pointerup',this.onPointerUp);this.avatar?.dispose();
+  this.canvas.removeEventListener('pointerup',this.onPointerUp);
+  window.removeEventListener('ppl:place-cc-asset',this.onPlaceCcAsset);
+  this.avatar?.dispose();
   this.controls.dispose();this.renderer.dispose();void database.close();
  }
 }

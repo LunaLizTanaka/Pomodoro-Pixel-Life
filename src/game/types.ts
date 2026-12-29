@@ -9,7 +9,11 @@ export interface CharacterRecord {
   needs: NeedState; skills: SkillsState;
 }
 export interface ActivityProgress { id: string; remainingMinutes: number; totalMinutes: number; }
+export interface FurniturePlacement {
+  id: string; assetId: string; name: string; x: number; z: number; rotation: number;
+}
 export interface WorldState {
+  placedFurniture?: FurniturePlacement[];
   id: 'main'; day: number; minuteOfDay: number; speed: 1 | 2 | 4; paused: boolean;
   activeCharacterId?: string; currentActivity?: ActivityProgress; updatedAt: number;
 }

@@ -355,7 +355,16 @@ function renderSavedAsset(record: CcLibraryAssetRecord, target: HTMLElement): vo
       })
       .finally(() => { preview.disabled = false; });
   });
-  card.append(title, detail, preview);
+  const place = document.createElement('button');
+  place.type = 'button';
+  place.className = 'cc-place-button';
+  place.textContent = 'Colocar no cômodo';
+  place.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('ppl:place-cc-asset', {
+      detail: { assetId: record.id, name: record.name }
+    }));
+  });
+  card.append(title, detail, preview, place);
   appendDownloadButton(card, record);
   target.append(card);
 }
@@ -604,7 +613,7 @@ export function initializeCcLibrary(): void {
         for (const entry of manifest.assets) {
           if (entry.type !== 'package' || typeof entry.file !== 'string' ||
               !entry.file.toLowerCase().endsWith('.package') ||
-              entry.file.includes('/') || entry.file.includes('\\\\') || entry.file.includes('..')) {
+              entry.file.includes('/') || entry.file.includes('\\') || entry.file.includes('..')) {
             throw new Error('Entrada inválida no manifesto do catálogo.');
           }
           if (seen.has(entry.file)) continue;

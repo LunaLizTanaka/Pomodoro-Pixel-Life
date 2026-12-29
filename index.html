@@ -14,7 +14,7 @@
 </header>
 <main class="layout">
 <section class="world-panel">
- <div class="scene-heading"><div><span class="eyebrow">AMBIENTE ATUAL</span><h1>Meu primeiro lar</h1></div><span class="scene-tip">Arraste para girar · pinça para aproximar · toque no chão para andar</span></div>
+ <div class="scene-heading"><div><span class="eyebrow">AMBIENTE ATUAL</span><h1>Meu primeiro lar</h1></div><span class="scene-tip">Arraste para girar · pinça para aproximar · toque no chão para andar · toque em móveis CC para editar</span></div>
  <div class="scene-wrap">
   <canvas id="world-canvas" aria-label="Cena 3D do cômodo inicial"></canvas>
   <div id="scene-loading" class="scene-loading">Preparando o ambiente 3D…</div>
@@ -38,6 +38,25 @@
  <p class="helper-text">O .vroid é preservado como arquivo-fonte; o .vrm exportado pelo VRoid Studio é carregado no cenário. Os dois arquivos podem ser associados em etapas separadas.</p>
  <button id="save-character-button" class="button button-primary button-wide">Salvar / atualizar personagem</button></section>
  <section class="side-card cc-library-card"><div class="card-heading"><div><span class="eyebrow">CONTEÚDO PERSONALIZADO</span><h2>Biblioteca de CC</h2></div><span class="card-symbol">✧</span></div><label class="file-button cc-file-button" for="cc-files-input">＋ Importar .package / .zip</label><button id="cc-cancel-import" class="cc-cancel-button" type="button" hidden>Cancelar processamento</button><input id="cc-files-input" class="visually-hidden" type="file" accept=".package,.zip,application/zip,application/octet-stream" multiple/><p id="cc-import-status" class="helper-text">Leia pacotes do The Sims 4 neste navegador. Leia os pacotes localmente, inventarie os recursos e converta modelos compatíveis para GLB.</p><div id="cc-import-results" class="cc-import-results" aria-live="polite"></div><div class="cc-saved-section"><span class="eyebrow">MODELOS CONVERTIDOS</span><div id="cc-saved-assets" class="cc-import-results" aria-live="polite"></div></div></section>
+ <section class="side-card room-furniture-card">
+  <div class="card-heading"><div><span class="eyebrow">PERSONALIZAÇÃO DO AMBIENTE</span><h2>Móveis do cômodo</h2></div><span class="card-symbol">⌂</span></div>
+  <p class="helper-text">Use “Colocar no cômodo” na Biblioteca de CC. Selecione um móvel pela lista ou tocando nele na cena para mover, girar ou remover. A disposição é salva neste navegador.</p>
+  <div id="room-furniture-list" class="cc-import-results" aria-live="polite"><small class="helper-text">Nenhum móvel personalizado colocado.</small></div>
+  <div id="room-furniture-controls" class="room-furniture-controls" hidden>
+   <strong id="room-furniture-selected" class="room-furniture-selected"></strong>
+   <div class="room-furniture-move-controls">
+    <button type="button" data-room-dx="0" data-room-dz="-0.25" aria-label="Mover para cima">↑</button>
+    <button type="button" data-room-dx="-0.25" data-room-dz="0" aria-label="Mover para a esquerda">←</button>
+    <button type="button" data-room-dx="0.25" data-room-dz="0" aria-label="Mover para a direita">→</button>
+    <button type="button" data-room-dx="0" data-room-dz="0.25" aria-label="Mover para baixo">↓</button>
+   </div>
+   <div class="room-furniture-transform-controls">
+    <button type="button" data-room-rotate="-0.2617993878">Girar ↶</button>
+    <button type="button" data-room-rotate="0.2617993878">Girar ↷</button>
+    <button type="button" id="room-furniture-remove" class="room-furniture-remove">Remover do cômodo</button>
+   </div>
+  </div>
+ </section>
  <section class="side-card"><div class="card-heading"><div><span class="eyebrow">ESTADO ATUAL</span><h2>Necessidades</h2></div><span class="card-symbol">☼</span></div><div id="needs-list" class="meter-list"></div></section>
  <section class="side-card"><div class="card-heading"><div><span class="eyebrow">PROGRESSO</span><h2>Habilidades</h2></div><span class="card-symbol">✧</span></div><div id="skills-list" class="skills-list"></div></section>
  <section class="side-card interaction-card"><div class="card-heading"><div><span class="eyebrow">INTERAÇÕES</span><h2 id="interaction-title">Escolha um objeto</h2></div><span class="card-symbol">⌁</span></div><p id="interaction-description" class="helper-text">Clique na cama, mesa, cozinha, banheiro, sofá, planta ou celular para descobrir as atividades.</p><div id="interaction-actions" class="action-list"></div></section>
