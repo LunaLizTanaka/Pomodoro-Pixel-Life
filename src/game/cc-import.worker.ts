@@ -57,9 +57,8 @@ workerScope.addEventListener('message', event => {
             index: progress.index,
             total: progress.total
           });
-        }, (sourceId, file, entryIndex) => {
-          const item = resultSourceName(sourceId, file.name, entryIndex);
-          sources.set(sourceId, { file, entryIndex, packageName: item });
+        }, (sourceId, file, entryIndex, packageName) => {
+          sources.set(sourceId, { file, entryIndex, packageName: packageName || file.name });
         });
         workerScope.postMessage({ type: 'complete', result });
       } catch (error) {
@@ -109,10 +108,6 @@ workerScope.addEventListener('message', event => {
   })();
 });
 
-function resultSourceName(sourceId: string, fileName: string, entryIndex?: number): string {
-  if (entryIndex === undefined) return fileName;
-  return 'arquivo ' + (entryIndex + 1) + ' em ' + fileName;
-}
 
 function formatConversionError(message: string): string {
   if (message.includes('no_mesh')) {
