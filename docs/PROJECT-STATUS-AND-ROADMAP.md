@@ -107,7 +107,7 @@ Objetivo: criar uma área **Biblioteca de CC** dentro do Pomodoro Pixel Life, ac
 
 Projeto de referência: https://github.com/infinition/sims-package2glb
 
-- Código-fonte publicado sob licença MIT (verificar a licença e versão exatas no momento de integrar).
+- Licença MIT verificada; o texto integral foi preservado em `wasm-converter/LICENSE.sims-package2glb` e a atribuição está em `wasm-converter/THIRD_PARTY_NOTICES.md`.
 - README descreve leitura de pacotes The Sims 2, 3 e 4 e exportação de GLB.
 - Implementação usa Rust para leitura DBPF, recursos MODL/MLOD/RCOL, malhas, texturas e escrita GLB.
 - O aplicativo original usa Tauri 2 e sua distribuição documentada é Windows; não é uma ferramenta pronta para Chromebook/navegador.
@@ -116,19 +116,16 @@ Projeto de referência: https://github.com/infinition/sims-package2glb
 - README: https://github.com/infinition/sims-package2glb#readme
 - Licença: https://github.com/infinition/sims-package2glb/blob/main/LICENSE
 
-### Estratégia de adaptação proposta
+### Estratégia de adaptação implementada
 
-Não embutir o aplicativo Tauri/Windows no projeto. Avaliar a extração do núcleo Rust e separá-lo da camada desktop:
-- Isolar o parser DBPF, descompressão, parser de recursos, parser de malha, decodificador de textura e escritor GLB.
-- Remover dependências de caminho de arquivo, diálogo nativo, Tauri e APIs exclusivas do sistema operacional da camada que será executada no navegador.
-- Criar interface de entrada/saída por bytes (`Uint8Array`/slices) e compilar o núcleo compatível para WebAssembly usando uma ponte adequada, se as dependências e APIs permitirem.
-- Alternativa: portar apenas os módulos necessários para TypeScript/Web Workers se a compilação WebAssembly não for viável.
-- Processar arquivos grandes em Web Worker para não congelar a interface.
-- Para ZIP, usar extração no navegador com validação de tamanho, quantidade de entradas, caminhos e proteção contra ZIP bombs/path traversal.
-- Usar streaming ou processamento por etapas quando possível; não carregar uma coleção inteira sem limite na memória.
-- Não confiar em nomes de arquivos ou extensões: validar cabeçalhos DBPF e estrutura interna.
-- Persistir GLBs e metadados no IndexedDB; oferecer exportação/importação de backup.
-- Testar em navegador ChromeOS e Android, com limites de memória e armazenamento realistas.
+Não embutir o aplicativo Tauri/Windows. O núcleo Rust foi isolado em `wasm-converter/` e exposto com `wasm-bindgen`:
+- DBPF, recursos MODL/MLOD/RCOL, malhas, texturas e escritor GLB foram separados da interface Tauri e de caminhos do sistema operacional.
+- O módulo compila para `wasm32-unknown-unknown` e é carregado sob demanda no Web Worker.
+- O TypeScript lê índices DBPF v2 e ZIP; o Worker reabre somente o pacote selecionado antes de converter.
+- O ZIP é validado por tamanho, quantidade de entradas, CRC32 e métodos suportados; nomes UTF-8/GBK/Info-ZIP Unicode Path são decodificados.
+- O parser aplica limites de memória e valida offsets, recursos, texturas e dimensões antes de alocar buffers.
+- GLBs e metadados são guardados no IndexedDB do navegador. Backup portátil da biblioteca continua pendente.
+- Testes automatizados e conversões reais locais foram executados; testes visuais em ChromeOS/Android permanecem pendentes.
 
 ### Etapas e critérios de aceite
 
