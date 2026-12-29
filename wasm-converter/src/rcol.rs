@@ -18,6 +18,13 @@ pub const TAG_MLOD: &[u8; 4] = b"MLOD";
 pub const PARAM_DIFFUSE: u32 = 0x6CC0FD85;
 pub const PARAM_NORMAL: u32 = 0x6E56548A;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ResourceKey {
+    pub instance: u64,
+    pub type_id: u32,
+    pub group: u32,
+}
+
 const USAGE_POSITION: u8 = 0;
 const USAGE_NORMAL: u8 = 1;
 const USAGE_UV: u8 = 2;
@@ -299,7 +306,7 @@ fn parse_ibuf(chunk: &[u8], offset: usize, wanted: usize) -> Vec<u32> {
 /// Sims 4 stores a full type/group/instance key inline. Sims 3 stores an index
 /// into a table that lives outside the package, so it resolves to nothing here
 /// and the caller falls back to picking a texture by hand.
-pub fn material_textures(chunk: &[u8]) -> Vec<(u32, u64)> {
+pub fn material_textures(chunk: &[u8]) -> Vec<(u32, ResourceKey)> {
     let base = find(chunk, b"MTRL").or_else(|| find(chunk, b"MTNF"));
     let Some(base) = base else {
         return Vec::new();
@@ -331,7 +338,11 @@ pub fn material_textures(chunk: &[u8]) -> Vec<(u32, u64)> {
         }
         let mut instance = [0u8; 8];
         instance.copy_from_slice(&chunk[value_at..value_at + 8]);
-        out.push((name, u64::from_le_bytes(instance)));
+        out.push((name, ResourceKey {
+            instance: u64::from_le_bytes(instance),
+            type_id: u32_at(chunk, value_at + 8),
+            group: u32_at(chunk, value_at + 12),
+        }));
     }
     out
 }
@@ -360,11 +371,11 @@ pub struct Mesh {
     /// Handedness for each tangent, in glTF's `TANGENT.w` sense.
     pub tangent_w: Vec<f32>,
     pub indices: Vec<u32>,
-    pub normal: Option<u64>,
+    pub normal: Option<ResourceKey>,
     /// Every diffuse the resource offers, the mesh's own first: a mod ships its
     /// recolours as extra materials and its "default" often points at a base
     /// game texture that is not in the package at all.
-    pub palette: Vec<u64>,
+    pub palette: Vec<ResourceKey>,
 }
 
 pub fn extract(data: &[u8]) -> Vec<Mesh> {
@@ -514,8 +525,8 @@ fn read_mesh_list(
     }
 }
 
-fn diffuse_palette(rcol: &Rcol) -> Vec<u64> {
-    let mut out: Vec<u64> = Vec::new();
+fn diffuse_palette(rcol: &Rcol) -> Vec<ResourceKey> {
+    let mut out: Vec<ResourceKey> = Vec::new();
     for index in 0..rcol.len() {
         if rcol.tag(index) != Some(b"MATD") {
             continue;
