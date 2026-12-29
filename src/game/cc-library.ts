@@ -45,11 +45,24 @@ function crc32(bytes: Uint8Array): number {
 }
 
 function findEndOfCentralDirectory(view: DataView): number {
+  // EOCD is followed by a comment of at most 65,535 bytes. A signature-like
+  // sequence may also occur inside that comment, so accept only a candidate
+  // whose declared comment ends exactly at the end of the archive.
   const min = Math.max(0, view.byteLength - 65_557);
   for (let offset = view.byteLength - 22; offset >= min; offset -= 1) {
-    if (u32(view, offset) === EOCD_SIGNATURE) return offset;
+    if (u32(view, offset) !== EOCD_SIGNATURE) continue;
+    const commentLength = u16(view, offset + 20);
+    if (offset + 22 + commentLength === view.byteLength) return offset;
   }
   throw new Error('O arquivo não contém um diretório central ZIP válido.');
+}
+
+function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.byteLength !== right.byteLength) return false;
+  for (let index = 0; index < left.byteLength; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
 }
 
 async function inflateRaw(data: ArrayBuffer): Promise<ArrayBuffer> {
@@ -139,15 +152,19 @@ async function* iterateZipPackages(
     throw new Error('ZIP64 ainda não é suportado.');
   }
   if (entryCount > MAX_ZIP_ENTRIES) throw new Error('O ZIP contém arquivos demais para uma importação segura.');
-  if (centralOffset > archive.byteLength || centralSize > archive.byteLength - centralOffset) {
+  if (centralOffset > eocd || centralSize > eocd - centralOffset) {
     throw new Error('Diretório central ZIP fora dos limites do arquivo.');
   }
+  const centralEnd = centralOffset + centralSize;
 
   let cursor = centralOffset;
   let totalUncompressed = 0;
 
   for (let index = 0; index < entryCount; index += 1) {
-    if (u32(view, cursor) !== CENTRAL_SIGNATURE) throw new Error('Entrada inválida no diretório central ZIP.');
+    if (cursor < centralOffset || cursor + 46 > centralEnd ||
+        u32(view, cursor) !== CENTRAL_SIGNATURE) {
+      throw new Error('Entrada inválida no diretório central ZIP.');
+    }
     const flags = u16(view, cursor + 8);
     const method = u16(view, cursor + 10);
     const expectedCrc = u32(view, cursor + 16);
@@ -156,11 +173,13 @@ async function* iterateZipPackages(
     const nameLength = u16(view, cursor + 28);
     const extraLength = u16(view, cursor + 30);
     const commentLength = u16(view, cursor + 32);
+    const diskStart = u16(view, cursor + 34);
     const localOffset = u32(view, cursor + 42);
+    if (diskStart !== 0) throw new Error('Entrada ZIP distribuída em outro volume não é suportada.');
     const nameStart = cursor + 46;
     const nameEnd = nameStart + nameLength;
     const next = nameEnd + extraLength + commentLength;
-    if (next > centralOffset + centralSize || nameEnd > view.byteLength) {
+    if (next > centralEnd || nameEnd > view.byteLength) {
       throw new Error('Nome ou metadados de uma entrada ZIP estão fora dos limites.');
     }
     const name = decodeZipEntryName(archive, nameStart, nameLength, nameEnd, extraLength, flags);
@@ -179,11 +198,40 @@ async function* iterateZipPackages(
       throw new Error('A taxa de expansão do pacote ' + name + ' excede o limite de segurança.');
     }
 
-    if (u32(view, localOffset) !== LOCAL_SIGNATURE) throw new Error('Cabeçalho local ZIP inválido em ' + name + '.');
+    if (localOffset > centralOffset || localOffset + 30 > centralOffset ||
+        u32(view, localOffset) !== LOCAL_SIGNATURE) {
+      throw new Error('Cabeçalho local ZIP inválido em ' + name + '.');
+    }
+    const localFlags = u16(view, localOffset + 6);
+    const localMethod = u16(view, localOffset + 8);
+    const localCrc = u32(view, localOffset + 14);
+    const localCompressedSize = u32(view, localOffset + 18);
+    const localUncompressedSize = u32(view, localOffset + 22);
     const localNameLength = u16(view, localOffset + 26);
     const localExtraLength = u16(view, localOffset + 28);
-    const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
-    if (dataOffset > archive.byteLength || compressedSize > archive.byteLength - dataOffset) {
+    const localNameStart = localOffset + 30;
+    const localNameEnd = localNameStart + localNameLength;
+    const dataOffset = localNameEnd + localExtraLength;
+    if (dataOffset > centralOffset || localNameEnd > centralOffset ||
+        localExtraLength > centralOffset - localNameEnd) {
+      throw new Error('Cabeçalho local ou metadados fora dos limites em ' + name + '.');
+    }
+
+    const centralNameBytes = new Uint8Array(archive, nameStart, nameLength);
+    const localNameBytes = new Uint8Array(archive, localNameStart, localNameLength);
+    if (!bytesEqual(centralNameBytes, localNameBytes)) {
+      throw new Error('O nome no cabeçalho local não corresponde ao diretório central em ' + name + '.');
+    }
+    if (localFlags !== flags || localMethod !== method) {
+      throw new Error('Os metadados do cabeçalho local não correspondem ao diretório central em ' + name + '.');
+    }
+    // Bit 3 means CRC and sizes are stored in a data descriptor after the
+    // compressed payload; in that case the local values may legitimately be 0.
+    if ((flags & 0x0008) === 0 &&
+        (localCrc !== expectedCrc || localCompressedSize !== compressedSize || localUncompressedSize !== uncompressedSize)) {
+      throw new Error('Tamanhos ou CRC do cabeçalho local não correspondem ao diretório central em ' + name + '.');
+    }
+    if (compressedSize > centralOffset - dataOffset) {
       throw new Error('Dados ZIP fora dos limites em ' + name + '.');
     }
 
@@ -263,7 +311,7 @@ export async function readCcPackageBytes(file: File, entryIndex?: number): Promi
 type CcWorkerResponse =
   | { type: 'progress'; fileName: string; index: number; total: number }
   | { type: 'complete'; result: CcScanResult }
-  | { type: 'converted'; sourceId: string; fileName: string; packageName: string; glb: ArrayBuffer }
+  | { type: 'converted'; sourceId: string; fileName: string; packageName: string; assets: Array<{ name: string; glb: ArrayBuffer }> }
   | { type: 'conversion-failure'; sourceId: string; message: string }
   | { type: 'failure'; message: string };
 
@@ -468,7 +516,7 @@ export function initializeCcLibrary(): void {
           void (async () => {
             const card = pendingCards.get(message.sourceId);
             const button = card?.querySelector<HTMLButtonElement>('.cc-convert-button');
-            const packageStem = (message.packageName.split('/').pop() || 'sims-cc-package').replace(/\\.package$/i, '');
+            const packageStem = (message.packageName.split('/').pop() || 'sims-cc-package').replace(/\.package$/i, '');
             const created: CcLibraryAssetRecord[] = message.assets.map(asset => {
               const blob = new Blob([asset.glb], { type: 'model/gltf-binary' });
               return {
