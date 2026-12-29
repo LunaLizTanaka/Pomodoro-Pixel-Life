@@ -164,3 +164,12 @@ Essas dimensões devem ser combináveis quando houver compatibilidade técnica. 
 5. Validar desempenho no Chrome/ChromeOS antes de ampliar a biblioteca.
 
 Pesquisa documental inicial; nenhum asset foi baixado, incorporado ou testado no projeto nesta etapa.
+
+
+## Correção de direção artística — decisão do usuário
+
+O usuário apontou que os modelos Quaternius selecionados anteriormente não correspondem às imagens de referência e não devem ser usados como padrão visual. A prioridade é exclusivamente anime 3D de alta qualidade, mais próximo da estética de modelos criados no VRoid: rosto estilizado delicado, olhos grandes e detalhados, cabelo em mechas volumosas e roupas anime personalizáveis. Modelos realistas/low-poly não são candidatos visuais para o personagem final.
+
+VRoid Studio deve ser tratado como referência prioritária de fluxo de criação e ecossistema de avatares anime (VRM), sem presumir que qualquer modelo baixado seja redistribuível. Conferir a licença de cada modelo, textura, roupa e acessório. A referência final continua sendo a combinação original das imagens enviadas: rosto/cabelo/orelha élfica da primeira e vestuário/cabelo pastel elaborado da terceira.
+
+Quaternius Universal Base Characters e Modular Character Outfits permanecem apenas como possíveis testes técnicos de rig e montagem modular, não como assets de arte aprovados. Não os instalar como conteúdo visual do guarda-roupa final sem nova aprovação do usuário.
