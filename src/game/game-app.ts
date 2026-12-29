@@ -388,7 +388,10 @@ export class GameApp{
  }
 
  private applyPlacementRotation(root:THREE.Group,placement:FurniturePlacement,parent?:PlacedFurnitureRuntime):void{
-  if(placement.slotRotationRows?.length===9){
+  if(placement.worldRotationQuaternion?.length===4){
+   root.quaternion.fromArray(placement.worldRotationQuaternion);
+   root.rotateY(placement.rotation);
+  }else if(placement.slotRotationRows?.length===9){
    const r=placement.slotRotationRows;
    const matrix=new THREE.Matrix4().set(
     r[0],r[1],r[2],0,
@@ -512,6 +515,7 @@ export class GameApp{
   const heightValue=this.el<HTMLElement>('room-furniture-height-value');
   const scaleInput=this.el<HTMLInputElement>('room-furniture-scale');
   const scaleValue=this.el<HTMLElement>('room-furniture-scale-value');
+  const detachButton=this.el<HTMLButtonElement>('room-furniture-detach');
   list.replaceChildren();
   const placements=this.world.placedFurniture??[];
   if(placements.length===0){
@@ -549,6 +553,7 @@ export class GameApp{
   }
   const current=placements.find(item=>item.id===this.selectedPlacedFurnitureId);
   controls.hidden=!current;selectedLabel.textContent=current?current.name:'';
+  detachButton.hidden=!current?.parentFurnitureId;
   interactionSelect.value=current?.interaction??'';
   const selectedRuntime=current?this.placedFurniture.get(current.id):undefined;
   anchorSelect.value=current?(current.anchor??selectedRuntime?.manifest.anchor??'floor'):'floor';
@@ -739,6 +744,34 @@ export class GameApp{
   for(const material of materials)material.dispose();
   for(const geometry of geometries)geometry.dispose();
   for(const id of ids)this.placedFurniture.delete(id);
+ }
+
+ private async detachSelectedFurnitureFromSlot():Promise<void>{
+  const current=this.world.placedFurniture?.find(item=>item.id===this.selectedPlacedFurnitureId);
+  const runtime=current?this.placedFurniture.get(current.id):undefined;
+  if(!current?.parentFurnitureId||!runtime)return;
+  this.scene.updateMatrixWorld(true);
+  runtime.root.updateWorldMatrix(true,false);
+  this.scene.attach(runtime.root);
+  const position=runtime.root.position.clone();
+  const quaternion=runtime.root.quaternion.clone();
+  const scale=clampFurnitureScale(runtime.root.scale.x);
+  const updated=(this.world.placedFurniture??[]).map(item=>{
+   if(item.id!==current.id)return item;
+   const next:FurniturePlacement={
+    ...item,x:position.x,y:position.y,z:position.z,
+    rotation:0,scale,anchor:'floor',
+    worldRotationQuaternion:quaternion.toArray().slice(0,4)
+   };
+   delete next.parentFurnitureId;
+   delete next.parentSlotResourceKey;
+   delete next.parentSlotIndex;
+   delete next.slotRotationRows;
+   return next;
+  });
+  await this.saveFurniturePlacements(updated);
+  this.refreshTargets();this.drawActions();
+  this.say(current.name+' foi retirado do slot e agora é um objeto independente.');
  }
 
  private async removeSelectedFurniture():Promise<void>{
