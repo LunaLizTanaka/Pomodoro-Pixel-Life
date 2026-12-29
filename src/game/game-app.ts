@@ -115,11 +115,11 @@ export class GameApp{
    const id=this.getInteraction(hit.object);if(!id)return;
    this.selected=INTERACTABLES[id];
    const p=hit.object.getWorldPosition(new THREE.Vector3());
-   this.destination=new THREE.Vector3(p.x,0,p.z+1.2);
+   this.destination=new THREE.Vector3(THREE.MathUtils.clamp(p.x,-5.4,5.4),0,THREE.MathUtils.clamp(p.z+1.2,-4.4,4.4));
    this.drawActions();this.say(this.selected.title+' selecionado.');return;
   }
   const ground=this.raycaster.intersectObject(this.floor,false)[0];
-  if(ground){this.destination=ground.point.clone();this.destination.y=0;this.selected=null;this.drawActions();}
+  if(ground){this.destination=ground.point.clone();this.destination.x=THREE.MathUtils.clamp(this.destination.x,-5.4,5.4);this.destination.z=THREE.MathUtils.clamp(this.destination.z,-4.4,4.4);this.destination.y=0;this.selected=null;this.drawActions();}
  };
 
  private getInteraction(object:THREE.Object3D):InteractableObject['id']|null{
