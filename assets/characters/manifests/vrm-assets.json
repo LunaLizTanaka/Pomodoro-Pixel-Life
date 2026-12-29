@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "assetKind": "vrm-model-library",
+  "assets": [
+    {
+      "id": "vroid-hair-sample-female",
+      "displayName": "HairSample_Female",
+      "creator": "VRoid Project (pixiv Inc.)",
+      "category": "sample-avatar",
+      "format": "VRM 0.x",
+      "targetPath": "assets/characters/samples/HairSample_Female.vrm",
+      "source": {
+        "repository": "madjin/vrm-samples",
+        "revision": "e16eb187100149a315ad92c3c9968f1d5baa6c7d",
+        "path": "vroid/beta/HairSample_Female.vrm",
+        "url": "https://raw.githubusercontent.com/madjin/vrm-samples/e16eb187100149a315ad92c3c9968f1d5baa6c7d/vroid/beta/HairSample_Female.vrm",
+        "expectedBytes": 17518216,
+        "gitBlobSha1": "0e5235f9a7972fbcbceb74960479b208c27a8707"
+      },
+      "license": {
+        "name": "CC0 1.0 Universal",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "officialPixivTerms": "https://vroid.pixiv.help/hc/en-us/articles/4402614652569-Do-VRoid-Studio-s-sample-models-come-with-conditions-of-use",
+        "redistributionAllowed": true,
+        "modificationAllowed": true,
+        "commercialUseAllowed": true,
+        "creditRequired": false,
+        "recommendedCredit": "VRoid Project (pixiv Inc.)"
+      },
+      "installation": "node tools/install-vroid-assets.mjs",
+      "status": "download-on-demand",
+      "intendedUse": "technical-prototype"
+    }
+  ]
+}
