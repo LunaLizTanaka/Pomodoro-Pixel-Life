@@ -68,6 +68,34 @@ export interface CcSlotResource {
   resourceKey: CcResourceKey;
   data: CcSlotResourceData;
 }
+export interface CcSlotTypeSet {
+  instance: string;
+  type: string;
+  group: string;
+  name: string;
+  xmlInstance?: string | null;
+  xmlInstanceMatchesResource?: boolean;
+  slotTypes: string[];
+  clientOnlyParenting: boolean;
+  forceFullFootprintChecks: boolean;
+  fields?: Array<{ name: string; value: string }>;
+  dataCompanions?: Array<{ instance: string; type: string; group: string; byteLength: number }>;
+}
+export interface CcSlotType {
+  instance: string;
+  type: string;
+  group: string;
+  name: string;
+  xmlInstance?: string | null;
+  xmlInstanceMatchesResource?: boolean;
+  fields?: Array<{ name: string; value: string }>;
+}
+export interface CcSimDataResource {
+  instance: string;
+  type: string;
+  group: string;
+  byteLength: number;
+}
 export interface ResolvedContainerSlot {
   resourceKey: CcResourceKey;
   resourceKeyId: string;
@@ -100,6 +128,9 @@ export interface CcAssetManifest {
   footprintResources?: CcFootprintResource[];
   objectDefinitions?: CcObjectDefinition[];
   slotResources?: CcSlotResource[];
+  slotTypeSets?: CcSlotTypeSet[];
+  slotTypes?: CcSlotType[];
+  simDataResources?: CcSimDataResource[];
   slots?: { routing?: number; containment?: number; fx?: number; target?: number; cone?: number };
 }
 
@@ -136,6 +167,12 @@ export function normalizeCcAssetManifest(value: unknown): CcAssetManifest {
       ? input.objectDefinitions.filter(isValidObjectDefinition).slice(0, 128) : [],
     slotResources: Array.isArray(input.slotResources)
       ? input.slotResources.filter(isValidSlotResource).slice(0, 128) : [],
+    slotTypeSets: Array.isArray(input.slotTypeSets)
+      ? input.slotTypeSets.filter(isValidSlotTypeSet).slice(0, 256) : [],
+    slotTypes: Array.isArray(input.slotTypes)
+      ? input.slotTypes.filter(isValidSlotType).slice(0, 512) : [],
+    simDataResources: Array.isArray(input.simDataResources)
+      ? input.simDataResources.filter(isValidSimDataResource).slice(0, 256) : [],
     slots: input.slots && typeof input.slots === 'object' ? {
       routing: finiteCount(input.slots.routing),
       containment: finiteCount(input.slots.containment),
@@ -144,6 +181,41 @@ export function normalizeCcAssetManifest(value: unknown): CcAssetManifest {
       cone: finiteCount(input.slots.cone)
     } : undefined
   };
+}
+
+function isValidSlotTypeSet(value: unknown): value is CcSlotTypeSet {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<CcSlotTypeSet>;
+  return typeof item.instance === 'string' && typeof item.type === 'string' &&
+    typeof item.group === 'string' && typeof item.name === 'string' &&
+    Array.isArray(item.slotTypes) && item.slotTypes.length <= 256 &&
+    item.slotTypes.every(name => typeof name === 'string' && name.length <= 256) &&
+    typeof item.clientOnlyParenting === 'boolean' &&
+    typeof item.forceFullFootprintChecks === 'boolean' &&
+    (item.fields === undefined || (Array.isArray(item.fields) && item.fields.length <= 256 &&
+      item.fields.every(field => !!field && typeof field.name === 'string' &&
+        typeof field.value === 'string'))) &&
+    (item.dataCompanions === undefined || (Array.isArray(item.dataCompanions) &&
+      item.dataCompanions.length <= 16 && item.dataCompanions.every(data =>
+        typeof data.instance === 'string' && typeof data.type === 'string' &&
+        typeof data.group === 'string' && Number.isFinite(data.byteLength))));
+}
+
+function isValidSlotType(value: unknown): value is CcSlotType {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<CcSlotType>;
+  return typeof item.instance === 'string' && typeof item.type === 'string' &&
+    typeof item.group === 'string' && typeof item.name === 'string' &&
+    (item.fields === undefined || (Array.isArray(item.fields) && item.fields.length <= 256 &&
+      item.fields.every(field => !!field && typeof field.name === 'string' &&
+        typeof field.value === 'string')));
+}
+
+function isValidSimDataResource(value: unknown): value is CcSimDataResource {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<CcSimDataResource>;
+  return typeof item.instance === 'string' && typeof item.type === 'string' &&
+    typeof item.group === 'string' && Number.isFinite(item.byteLength) && item.byteLength >= 0;
 }
 
 function isValidResourceKey(value: unknown): value is CcResourceKey {
@@ -284,6 +356,200 @@ export function getContainerSlots(manifest?: CcAssetManifest): ResolvedContainer
     });
   }
   return result;
+}
+
+const GENERIC_DECOR_SLOT_TYPES = new Set([
+  '_gameplaySlot_Deco_Small',
+  '_gameplaySlot_Deco_Medium',
+  '_gameplaySlot_Deco_Large'
+]);
+
+// Small built-in compatibility reference for common base-game slot sets.
+// The complete tuning XML/SimData is intentionally not bundled: imported
+// package resources take precedence, and unknown explicit sets are not guessed.
+const BUILTIN_SLOT_TYPE_SETS: Record<string, { name: string; slotTypes: string[]; clientOnlyParenting?: boolean; forceFullFootprintChecks?: boolean }> = {
+  'CDE60D543233D335': {
+    name: 'slotSet_Deco',
+    slotTypes: [...GENERIC_DECOR_SLOT_TYPES]
+  },
+  '6FFE3FB4DB6337E0': {
+    name: 'objectSet_WallDeco',
+    slotTypes: ['slot_WallDeco']
+  },
+  'B102F9605A81DFB7': {
+    name: 'objectSet_SignDecal',
+    slotTypes: ['slot_RestaurantSignDecal']
+  },
+  'CD9CD03A75399B6A': {
+    name: 'slotSet_SignDeco',
+    slotTypes: ['slot_RestaurantSignDecal']
+  },
+  '5D73AD0D899458C8': {
+    name: 'objectSet_DecoHanging',
+    slotTypes: ['slot_FenceRailSideDeco']
+  },
+  '650CF653F68F2856': {
+    name: 'slotSet_Hang',
+    slotTypes: ['slotType_Hang_lrg', 'slotType_Hang_med', 'slotType_Hang_sml']
+  },
+  '5A730CAFC2B27AF4': {
+    name: 'objectSet_TableEndSnap',
+    slotTypes: [
+      'slot_TableEndSnap_H', 'slot_BookcaseFloorSnap_H', 'slot_DresserSnap2x1_H',
+      'slot_DresserTallSnap_H', 'slot_ShelfFloorSnap_H', 'slot_TvStandSnap2x1_H',
+      'slot_DeskSnap2x1_H', 'slot_TableCoffeeSnap_H'
+    ],
+    clientOnlyParenting: true,
+    forceFullFootprintChecks: true
+  },
+  '00CA83C27D44F0E1': {
+    name: 'objectSet_ShelfFloorSnap',
+    slotTypes: [
+      'slot_ShelfFloorSnap_H', 'slot_BookcaseFloorSnap_H', 'slot_DresserSnap2x1_H',
+      'slot_DresserTallSnap_H', 'slot_TableEndSnap_H', 'slot_TvStandSnap2x1_H',
+      'slot_DeskSnap2x1_H', 'slot_TableCoffeeSnap_H'
+    ],
+    clientOnlyParenting: true,
+    forceFullFootprintChecks: true
+  },
+  'F9252DE16F50AC9E': {
+    name: 'objectSet_TvStandSnap2x1',
+    slotTypes: [
+      'slot_TvStandSnap2x1_H', 'slot_BookcaseFloorSnap_H', 'slot_DresserSnap2x2_H',
+      'slot_DresserTallSnap_H', 'slot_ShelfFloorSnap_H', 'slot_TableEndSnap_H',
+      'slot_DeskSnap2x1_H', 'slot_TableCoffeeSnap_H'
+    ],
+    clientOnlyParenting: true,
+    forceFullFootprintChecks: true
+  }
+};
+
+export type SlotCompatibilityMode = 'explicit-type' | 'generic-deco-size';
+export interface SlotCompatibility {
+  compatible: boolean;
+  mode?: SlotCompatibilityMode;
+  reason: 'explicit-type-match' | 'generic-size-match' | 'type-set-unresolved' |
+    'type-set-mismatch' | 'item-not-surface-decor' | 'slot-size-too-small' | 'slot-type-unresolved';
+  matchedSlotTypes?: string[];
+  itemSlotTypeSet?: string;
+  parentSlotTypeSet?: string;
+  forceFullFootprintChecks?: boolean;
+  clientOnlyParenting?: boolean;
+}
+
+function normalizedInstance(value: string): string {
+  return value.trim().replace(/^0x/i, '').toUpperCase().padStart(16, '0');
+}
+
+export function getObjectSlotTypeSetInstance(manifest?: CcAssetManifest): string | undefined {
+  const definition = getPrimaryObjectDefinition(manifest);
+  const entry = manifest?.catalogEntries?.find(item =>
+    definition && item.instance.toUpperCase() === definition.instance.toUpperCase()
+  ) ?? manifest?.catalogEntries?.[0];
+  const instance = entry?.slotTypeSet;
+  if (!instance || /^0+$/.test(instance)) return undefined;
+  return normalizedInstance(instance);
+}
+
+export function resolveSlotTypeSet(
+  instance: string | undefined,
+  manifest?: CcAssetManifest
+): Pick<CcSlotTypeSet, 'name' | 'slotTypes' | 'clientOnlyParenting' | 'forceFullFootprintChecks'> | undefined {
+  if (!instance || /^0+$/.test(instance)) return undefined;
+  const normalized = normalizedInstance(instance);
+  const imported = manifest?.slotTypeSets?.find(item =>
+    normalizedInstance(item.instance) === normalized &&
+    item.xmlInstanceMatchesResource !== false
+  );
+  if (imported) return {
+    name: imported.name,
+    slotTypes: imported.slotTypes,
+    clientOnlyParenting: imported.clientOnlyParenting,
+    forceFullFootprintChecks: imported.forceFullFootprintChecks
+  };
+  return BUILTIN_SLOT_TYPE_SETS[normalized];
+}
+
+export function getSlotCompatibility(
+  slot: ResolvedContainerSlot,
+  itemManifest?: CcAssetManifest
+): SlotCompatibility {
+  const itemSize = getManifestSlotDecoSize(itemManifest);
+  if (itemSize <= 0) {
+    return { compatible: false, reason: 'item-not-surface-decor' };
+  }
+  const itemInstance = getObjectSlotTypeSetInstance(itemManifest);
+  const parentInstance = normalizedInstance(slot.slotTypeSet);
+  const itemSet = resolveSlotTypeSet(itemInstance, itemManifest);
+  const parentSet = resolveSlotTypeSet(parentInstance, undefined);
+  if (!parentSet) {
+    return {
+      compatible: false,
+      reason: 'slot-type-unresolved',
+      ...(itemInstance ? { itemSlotTypeSet: itemInstance } : {}),
+      parentSlotTypeSet: parentInstance
+    };
+  }
+  if (itemInstance && !itemSet) {
+    return {
+      compatible: false,
+      reason: 'type-set-unresolved',
+      itemSlotTypeSet: itemInstance,
+      parentSlotTypeSet: parentInstance,
+      clientOnlyParenting: parentSet.clientOnlyParenting,
+      forceFullFootprintChecks: parentSet.forceFullFootprintChecks
+    };
+  }
+
+  const parentTypes = new Set(parentSet.slotTypes);
+  const explicitMatches = itemSet
+    ? itemSet.slotTypes.filter(type => parentTypes.has(type))
+    : [];
+  if (explicitMatches.length > 0) {
+    const generic = explicitMatches.some(type => GENERIC_DECOR_SLOT_TYPES.has(type));
+    if (generic && slot.slotSize > 0 && slot.slotSize < itemSize) {
+      return {
+        compatible: false,
+        reason: 'slot-size-too-small',
+        matchedSlotTypes: explicitMatches,
+        itemSlotTypeSet: itemInstance,
+        parentSlotTypeSet: parentInstance
+      };
+    }
+    return {
+      compatible: true,
+      mode: 'explicit-type',
+      reason: 'explicit-type-match',
+      matchedSlotTypes: explicitMatches,
+      ...(itemInstance ? { itemSlotTypeSet: itemInstance } : {}),
+      parentSlotTypeSet: parentInstance,
+      clientOnlyParenting: parentSet.clientOnlyParenting,
+      forceFullFootprintChecks: parentSet.forceFullFootprintChecks
+    };
+  }
+
+  // Items without their own SlotTypeSet can use only the generic decor surface
+  // family, and still must fit the numeric slot size from RSLT.
+  if (!itemInstance && parentSet.slotTypes.some(type => GENERIC_DECOR_SLOT_TYPES.has(type))) {
+    if (slot.slotSize <= 0 || slot.slotSize < itemSize) {
+      return { compatible: false, reason: 'slot-size-too-small', parentSlotTypeSet: parentInstance };
+    }
+    return {
+      compatible: true,
+      mode: 'generic-deco-size',
+      reason: 'generic-size-match',
+      parentSlotTypeSet: parentInstance,
+      clientOnlyParenting: parentSet.clientOnlyParenting,
+      forceFullFootprintChecks: parentSet.forceFullFootprintChecks
+    };
+  }
+
+  return {
+    compatible: false,
+    reason: itemSet ? 'type-set-mismatch' : 'slot-type-unresolved',
+    ...(itemInstance ? { itemSlotTypeSet: itemInstance } : {}),
+    parentSlotTypeSet: parentInstance
+  };
 }
 
 export function getPlacementFootprint(manifest?: CcAssetManifest): CcFootprintPolygon | undefined {
