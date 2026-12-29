@@ -1,49 +1,103 @@
 {
-  "source": "3DAssets.dev — Bedroom and Living Room Furniture",
-  "sourceUrl": "https://3dassets.dev/packs/bedroom-and-living-room-furniture",
-  "license": "CC0-1.0",
-  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-  "unit": "metres",
-  "upAxis": "Y",
-  "assets": [
-    {
-      "id": "bed",
-      "name": "Double Bed Upholstered",
-      "url": "https://cdn.3dassets.dev/assets/38770/v1/model.glb",
-      "dimensionsMeters": [
-        1.71,
-        1.105,
-        2.19
-      ]
-    },
-    {
-      "id": "desk",
-      "name": "Desk Writing",
-      "url": "https://cdn.3dassets.dev/assets/38795/v1/model.glb",
-      "dimensionsMeters": [
-        1.4,
-        0.71
-      ]
-    },
-    {
-      "id": "sofa",
-      "name": "Sofa Three Seat",
-      "url": "https://cdn.3dassets.dev/assets/38778/v1/model.glb",
-      "dimensionsMeters": [
-        2.5,
-        0.99,
-        0.92
-      ]
-    },
-    {
-      "id": "phone",
-      "name": "Coffee Table Rect",
-      "url": "https://cdn.3dassets.dev/assets/38790/v1/model.glb",
-      "dimensionsMeters": [
-        1.2,
-        0.466,
-        0.6
-      ]
-    }
+  "version": 2,
+  "purpose": "Technical furniture set used to validate metre-scale GLB loading and rigid open/close clips. This is not the final Maxis Match visual library.",
+  "technicalSet": {
+    "title": "Bedroom and Living Room Furniture",
+    "source": "3DAssets.dev",
+    "sourceUrl": "https://3dassets.dev/packs/bedroom-and-living-room-furniture",
+    "manifestUrl": "https://3dassets.dev/api/v1/packs/bedroom-and-living-room-furniture",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "units": "metres",
+    "upAxis": "Y",
+    "totalModels": 55,
+    "packBytes": 4703092,
+    "totalTriangles": 117968,
+    "aiGenerated": true,
+    "aiDisclosure": "The published pack manifest identifies all 55 models as AI-generated with Muse Spark via T3 Code.",
+    "assets": [
+      {
+        "id": "bed",
+        "name": "Double Bed Upholstered",
+        "url": "https://cdn.3dassets.dev/assets/38770/v1/model.glb",
+        "dimensionsMeters": [
+          1.71,
+          1.105,
+          2.19
+        ],
+        "animations": []
+      },
+      {
+        "id": "desk",
+        "name": "Desk Writing",
+        "url": "https://cdn.3dassets.dev/assets/38795/v1/model.glb",
+        "dimensionsMeters": [
+          1.4,
+          0.745,
+          0.7
+        ],
+        "animations": [
+          "open",
+          "close"
+        ],
+        "animationDetails": "Three named drawers use rigid node-transform clips."
+      },
+      {
+        "id": "sofa",
+        "name": "Sofa Three Seat",
+        "url": "https://cdn.3dassets.dev/assets/38778/v1/model.glb",
+        "dimensionsMeters": [
+          2.5,
+          0.99,
+          0.92
+        ],
+        "animations": []
+      },
+      {
+        "id": "phone",
+        "name": "Coffee Table Rect",
+        "url": "https://cdn.3dassets.dev/assets/38790/v1/model.glb",
+        "dimensionsMeters": [
+          1.2,
+          0.466,
+          0.6
+        ],
+        "animations": []
+      }
+    ]
+  },
+  "styleReference": {
+    "title": "Furniture Asset Pack by Aline",
+    "sourceUrl": "https://ladoncha.itch.io/furniture-asset-pack",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "style": "Soft low-poly, modular, pastel furniture; used as the preferred visual direction (Maxis Match-inspired, not Sims-derived content).",
+    "formats": [
+      "FBX",
+      "GLTF",
+      "OBJ",
+      "DAE",
+      "STL"
+    ],
+    "archiveBytes": 62000000,
+    "generativeAI": "Creator states no generative AI was used.",
+    "integrationStatus": "Reference only. Individual unpacked models have not yet been added to this repository; add selected GLTF/GLB files and entries to public/assets/furniture/maxis-match/catalog.json."
+  },
+  "additionalCC0Source": {
+    "title": "Quaternius Furniture Pack",
+    "sourceUrl": "https://quaternius.com/packs/furniture.html",
+    "license": "CC0",
+    "formats": [
+      "FBX",
+      "OBJ",
+      "Blend"
+    ],
+    "models": 23,
+    "note": "Alternative stylized low-poly furniture source; inspect individual model geometry and convert to GLTF/GLB before use."
+  },
+  "notes": [
+    "The technical set is useful for scale and animation tests but is more realistic than the project's selected Maxis Match-inspired direction.",
+    "Never import or redistribute The Sims 4 .package files or creator meshes into this project unless the individual creator's license or written permission explicitly allows use outside The Sims.",
+    "A model's CC license and a mod platform's policy are separate; record the original creator, source URL, license, and any attribution requirement for every imported model."
   ]
 }
