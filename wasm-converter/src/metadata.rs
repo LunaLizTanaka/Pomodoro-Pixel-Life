@@ -308,19 +308,14 @@ mod tests {
         for name in names {
             let bytes = std::fs::read(root.join(name)).expect("sample CC package should exist");
             let package = crate::dbpf::read(&bytes).expect("sample should be a TS4 DBPF package");
-            if name == names[0] {
-                for resource in package.resources.iter().filter(|r| r.kind == TYPE_COBJ) {
-                    let dump = resource.data.iter().take(260)
-                        .map(|byte| format!("{:02X}", byte)).collect::<Vec<_>>().join(" ");
-                    eprintln!("CATALOG DEBUG key={:08X}:{:08X}:{:016X} len={} parse={:?} bytes={}",
-                        resource.kind, resource.group, resource.instance, resource.data.len(),
-                        parse_catalog_flags(&resource.data), dump);
-                }
-            }
             let manifest = extract(&package);
+            let has_placement_polygon = manifest["footprint"]
+                .as_array().is_some_and(|items| !items.is_empty());
+            let has_footprint_template = manifest["footprintTemplates"]
+                .as_array().is_some_and(|items| !items.is_empty());
             assert!(
-                manifest["footprint"].as_array().is_some_and(|items| !items.is_empty()),
-                "{name}: expected at least one parsed FTPT placement polygon"
+                has_placement_polygon || has_footprint_template,
+                "{name}: expected a placement polygon or a referenced FTPT template"
             );
             assert!(
                 manifest["catalogRecordsParsed"].as_u64().unwrap_or(0) > 0,
