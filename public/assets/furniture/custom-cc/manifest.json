@@ -1,4 +1,60 @@
 {
   "version": 1,
-  "assets": []
+  "assets": [
+    {
+      "id": "custom-cc-01",
+      "file": "LUCK.[Jul-101]Cute Star Pillow1.package",
+      "type": "package"
+    },
+    {
+      "id": "custom-cc-02",
+      "file": "LUCK.[Jul-104]Cute Kitty Single Bed.package",
+      "type": "package"
+    },
+    {
+      "id": "custom-cc-03",
+      "file": "LUCK.[Jul-107]Cute Kitty Cabinet.package",
+      "type": "package"
+    },
+    {
+      "id": "custom-cc-04",
+      "file": "LUCK.[Jul-110]Cabinet with door curtain.package",
+      "type": "package"
+    },
+    {
+      "id": "custom-cc-05",
+      "file": "LUCK.[Jul-111]Bedside table with bow tie.package",
+      "type": "package"
+    },
+    {
+      "id": "custom-cc-06",
+      "file": "LUCK.[Jul-112]Cute wall lamp.package",
+      "type": "package"
+    },
+    {
+      "id": "custom-cc-07",
+      "file": "LUCK.[Jul-113]Circular photo frame.package",
+      "type": "package"
+    },
+    {
+      "id": "custom-cc-08",
+      "file": "LUCK.[Jul-114]Hanging cloth on the wall.package",
+      "type": "package"
+    },
+    {
+      "id": "custom-cc-09",
+      "file": "LUCK.[OCT-101]door.package",
+      "type": "package"
+    },
+    {
+      "id": "custom-cc-10",
+      "file": "TERRY_cosmetics shelf_simri.package",
+      "type": "package"
+    },
+    {
+      "id": "custom-cc-11",
+      "file": "TERRY_towel basket_simri.package",
+      "type": "package"
+    }
+  ]
 }
