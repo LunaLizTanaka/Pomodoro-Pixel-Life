@@ -26,6 +26,7 @@ export class GameApp{
  private avatar:LoadedAvatar|null=null;
  private selected:InteractableObject|null=null;
  private destination:THREE.Vector3|null=null;
+ private pendingActivityId:string|null=null;
  private frame=0;
  private timer=0;
  private clock=new THREE.Clock();
@@ -120,6 +121,7 @@ export class GameApp{
   if(hit){
    const id=this.getInteraction(hit.object);if(!id)return;
    this.selected=INTERACTABLES[id];
+   this.pendingActivityId=null;
    const approach=findNearestWalkablePoint({x:this.selected.approach[0],z:this.selected.approach[1]});
    if(!isPositionBlocked(approach)){
     this.destination=new THREE.Vector3(THREE.MathUtils.clamp(approach.x,-3.25,3.25),0,THREE.MathUtils.clamp(approach.z,-2.72,2.72));
@@ -131,6 +133,7 @@ export class GameApp{
   }
   const ground=this.raycaster.intersectObject(this.floor,false)[0];
   if(ground){
+   this.pendingActivityId=null;
    const desired={x:THREE.MathUtils.clamp(ground.point.x,-3.25,3.25),z:THREE.MathUtils.clamp(ground.point.z,-2.72,2.72)};
    const walkable=findNearestWalkablePoint(desired);
    this.destination=new THREE.Vector3(walkable.x,0,walkable.z);
@@ -166,16 +169,23 @@ export class GameApp{
   if(!this.destination)return;
   const offset=this.destination.clone().sub(this.actor.position);offset.y=0;
   const distance=offset.length();
-  if(distance<.12){this.destination=null;return;}
+  if(distance<.12){this.finishMovement();return;}
   const direction=offset.normalize();
   const step=Math.min(distance,delta*2.2);
   const moved=moveWithFurnitureCollisions(this.actor.position,{x:direction.x*step,z:direction.z*step});
   this.actor.position.x=THREE.MathUtils.clamp(moved.x,-3.25,3.25);
   this.actor.position.z=THREE.MathUtils.clamp(moved.z,-2.72,2.72);
   this.actor.rotation.y=Math.atan2(direction.x,direction.z);
-  if(Math.hypot(this.destination.x-this.actor.position.x,this.destination.z-this.actor.position.z)<.12){
-   this.destination=null;
+  if(this.destination&&Math.hypot(this.destination.x-this.actor.position.x,this.destination.z-this.actor.position.z)<.12){
+   this.finishMovement();
   }
+ }
+
+ private finishMovement():void{
+  this.destination=null;
+  const queued=this.pendingActivityId;
+  this.pendingActivityId=null;
+  if(queued)void this.beginActivity(queued);
  }
 
  private async tick():Promise<void>{
@@ -270,6 +280,12 @@ export class GameApp{
    const cancel=document.createElement('button');cancel.type='button';cancel.className='action-button cancel-button';
    cancel.textContent='Cancelar atividade';cancel.addEventListener('click',()=>void this.cancelActivity());root.append(cancel);return;
   }
+  if(this.pendingActivityId){
+   const pending=ACTIVITIES[this.pendingActivityId];
+   title.textContent=pending?'Aproximando: '+pending.label:'Aproximando do móvel';
+   description.textContent='A atividade começará quando a personagem chegar ao ponto de interação.';
+   return;
+  }
   if(!this.selected){title.textContent='Escolha um objeto';description.textContent='Clique na cama, escrivaninha, cozinha, sofá ou celular para descobrir o que fazer.';return;}
   title.textContent=this.selected.title;description.textContent=this.selected.description;
   for(const id of this.selected.actions){
@@ -295,6 +311,10 @@ export class GameApp{
    description.textContent+=' A personagem está ocupada; termine ou cancele a atividade atual antes de começar outra.';
    return;
   }
+  if(this.pendingActivityId){
+   description.textContent+=' A personagem está se aproximando; a ação começará quando ela chegar.';
+   return;
+  }
   for(const id of this.selected.actions){
    const activity=ACTIVITIES[id];if(!activity)continue;
    const button=document.createElement('button');
@@ -314,8 +334,24 @@ export class GameApp{
 
  private async beginActivity(id:string):Promise<void>{
   if(this.world.paused){this.say('Retome a simulação antes de iniciar uma atividade.',true);return;}
-  try{this.world=startActivity(this.world,id);if((id==='study'||id==='draw')&&this.selected?.id==='desk')this.playFurnitureAnimation('desk','open');this.drawActions();await this.saveWorld();this.say(ACTIVITIES[id].label+' começou. O tempo avança enquanto a atividade acontece.');}
-  catch(error){this.say(this.errorText(error),true);}
+  if(this.selected){
+   const [x,z]=this.selected.approach;
+   const distance=Math.hypot(this.actor.position.x-x,this.actor.position.z-z);
+   if(distance>.32){
+    this.pendingActivityId=id;
+    this.destination=new THREE.Vector3(x,0,z);
+    this.drawActions();
+    this.say('A personagem está se aproximando de '+this.selected.title.toLowerCase()+'.');
+    return;
+   }
+  }
+  this.pendingActivityId=null;
+  try{
+   this.world=startActivity(this.world,id);
+   if((id==='study'||id==='draw')&&this.selected?.id==='desk')this.playFurnitureAnimation('desk','open');
+   this.drawActions();await this.saveWorld();
+   this.say(ACTIVITIES[id].label+' começou.');
+  }catch(error){this.say(this.errorText(error),true);}
  }
  private async cancelActivity():Promise<void>{
   if(!this.world.currentActivity)return;
