@@ -497,30 +497,100 @@ pub struct Mesh {
     pub palette: Vec<ResourceKey>,
 }
 
+fn modl_lod_indices(chunk: &[u8], base: usize, chunk_count: usize) -> Vec<(u32, usize)> {
+    if chunk.get(..4) != Some(b"MODL") || chunk.len() < 36 {
+        return Vec::new();
+    }
+    let version = u32_at(chunk, 4);
+    let count = u32_at(chunk, 8) as usize;
+    if count == 0 || count > 128 {
+        return Vec::new();
+    }
+
+    // MODL v0x0102 adds extra bounds, fade type and fade distance.
+    // v0x0300+ carries a 20-byte version-specific extension after the main bounds.
+    let mut at = 36usize;
+    if (0x0102..0x0300).contains(&version) {
+        let extra_bounds = u32_at(chunk, at) as usize;
+        if extra_bounds > 128 { return Vec::new(); }
+        let Some(extra_bytes) = extra_bounds.checked_mul(24).and_then(|n| n.checked_add(12)) else {
+            return Vec::new();
+        };
+        let Some(next) = at.checked_add(extra_bytes) else { return Vec::new() };
+        if next > chunk.len() { return Vec::new(); }
+        at = next;
+    } else if version >= 0x0300 {
+        at = match at.checked_add(20) { Some(value) if value <= chunk.len() => value, _ => return Vec::new() };
+    }
+
+    let Some(entries_bytes) = count.checked_mul(20) else { return Vec::new() };
+    if at.checked_add(entries_bytes).map_or(true, |end| end > chunk.len()) {
+        return Vec::new();
+    }
+    let mut entries = Vec::with_capacity(count);
+    for index in 0..count {
+        let entry = at + index * 20;
+        let reference = u32_at(chunk, entry);
+        let lod_id = u32_at(chunk, entry + 8);
+        if lod_id >= 0x0001_0000 { continue; } // exclude all shadow LODs
+        let Some(target) = chunk_ref(reference, base) else { continue };
+        if target < chunk_count {
+            entries.push((lod_id, target));
+        }
+    }
+    entries
+}
+
+fn choose_lod_chunks(entries: &[(u32, usize)]) -> Vec<usize> {
+    for preferred in [0u32, 1u32, 2u32] {
+        let selected: Vec<usize> = entries.iter()
+            .filter(|(lod_id, _)| *lod_id == preferred)
+            .map(|(_, index)| *index)
+            .collect();
+        if !selected.is_empty() {
+            let mut unique = Vec::new();
+            for index in selected {
+                if !unique.contains(&index) { unique.push(index); }
+            }
+            return unique;
+        }
+    }
+    Vec::new()
+}
+
 pub fn extract(data: &[u8]) -> Vec<Mesh> {
     let Some(rcol) = Rcol::parse(data) else {
         return Vec::new();
     };
-    let mut meshes = Vec::new();
-    let mut seen = Vec::new();
+    let mut selected = Vec::new();
+    let mut has_descriptor = false;
 
     for index in 0..rcol.len() {
-        let Some(tag) = rcol.tag(index) else { continue };
-        if tag != TAG_MODL && tag != TAG_MLOD {
-            continue;
+        if rcol.tag(index) != Some(TAG_MODL.as_slice()) { continue; }
+        has_descriptor = true;
+        if let Some(chunk) = rcol.chunk(index) {
+            for lod_index in choose_lod_chunks(&modl_lod_indices(chunk, index, rcol.len())) {
+                if rcol.tag(lod_index) == Some(TAG_MLOD.as_slice()) && !selected.contains(&lod_index) {
+                    selected.push(lod_index);
+                }
+            }
         }
-        let Some(chunk) = rcol.chunk(index) else {
-            continue;
-        };
-        if chunk.len() < 12 {
-            continue;
+    }
+
+    // A stand-alone MLOD resource has no MODL descriptor. In that case only
+    // its first actual mesh-list chunk is used; never concatenate all LODs.
+    if !has_descriptor {
+        if let Some(index) = (0..rcol.len()).find(|&index| rcol.tag(index) == Some(TAG_MLOD.as_slice())) {
+            selected.push(index);
         }
-        // Version 0x03xx (Sims 4) and 0x01xx (Sims 3) are level-of-detail
-        // descriptors pointing at an MLOD chunk; only 0x02xx lists meshes.
-        if u32_at(chunk, 4) >> 8 != 0x02 {
-            continue;
+    }
+
+    let mut meshes = Vec::new();
+    let mut seen = Vec::new();
+    for index in selected {
+        if let Some(chunk) = rcol.chunk(index) {
+            read_mesh_list(&rcol, chunk, index, &mut meshes, &mut seen);
         }
-        read_mesh_list(&rcol, chunk, index, &mut meshes, &mut seen);
     }
     meshes
 }
@@ -547,14 +617,20 @@ fn read_mesh_list(
             break;
         };
         at = entry_end;
-        if entry.len() < 20 {
+        // Mesh records carry the primitive/mesh flags and per-buffer ranges
+        // after the four resource references.
+        if entry.len() < 48 {
             continue;
         }
 
         let name = u32_at(entry, 0);
         let material = u32_at(entry, 4);
+        let packed_primitive = u32_at(entry, 20);
+        let primitive_type = (packed_primitive & 0xFF) as u8;
+        let mesh_flags = packed_primitive >> 8;
+        if mesh_flags & 0x08 != 0 { continue; } // DropShadow helper geometry
         let Some(i_vrtf) = chunk_ref(u32_at(entry, 8), base) else {
-            continue; // shadow and reflection placeholders carry no vertex format
+            continue; // placeholder/shadow entries carry no vertex format
         };
         let Some(i_vbuf) = chunk_ref(u32_at(entry, 12), base) else {
             continue;
@@ -563,13 +639,13 @@ fn read_mesh_list(
             continue;
         };
 
-        let (mut vertex_offset, mut index_offset) = (0usize, 0usize);
-        let (mut vertex_count, mut triangle_count) = (usize::MAX, usize::MAX);
-        if entry.len() >= 48 {
-            vertex_offset = u32_at(entry, 24) as usize;
-            index_offset = u32_at(entry, 32) as usize;
-            vertex_count = u32_at(entry, 40) as usize;
-            triangle_count = u32_at(entry, 44) as usize;
+        let vertex_offset = u32_at(entry, 24) as usize; // streamOffset within VBUF
+        let index_offset = u32_at(entry, 32) as usize; // startIndex within IBUF
+        let vertex_count = u32_at(entry, 40) as usize;
+        let primitive_count = u32_at(entry, 44) as usize;
+        if vertex_count == 0 || vertex_count > MAX_VERTICES_PER_MESH ||
+            primitive_count == 0 || primitive_count > MAX_INDICES_PER_MESH {
+            continue;
         }
 
         let signature = (
@@ -601,12 +677,11 @@ fn read_mesh_list(
         else {
             continue;
         };
-        let wanted = triangle_count.saturating_mul(3);
-        let mut indices = parse_ibuf(ibuf, index_offset, wanted);
+        let mut indices = parse_ibuf(ibuf, index_offset, primitive_count, primitive_type);
         let limit = vertices.positions.len() as u32;
-        indices.retain(|&i| i < limit);
-        indices.truncate(indices.len() - indices.len() % 3);
-        if indices.is_empty() {
+        // Dropping isolated out-of-range indices changes triangle topology and
+        // creates long, misleading faces. Reject the malformed mesh instead.
+        if indices.is_empty() || indices.len() % 3 != 0 || indices.iter().any(|&value| value >= limit) {
             continue;
         }
 
