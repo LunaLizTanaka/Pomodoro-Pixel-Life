@@ -429,6 +429,114 @@ fn collect_object_definitions(package: &Package) -> Vec<Value> {
         .collect()
 }
 
+fn parse_slot_offsets(data: &[u8], at: &mut usize) -> bool {
+    let count = match u32_at(data, *at) { Some(value) => value as usize, None => return false };
+    *at += 4;
+    if count > 4096 { return false; }
+    let Some(bytes) = count.checked_mul(28) else { return false };
+    skip(at, bytes, data.len())
+}
+
+fn parse_slot_parts(data: &[u8], at: &mut usize, count: usize, slotted: bool) -> Option<Vec<Value>> {
+    if count > 4096 { return None; }
+    let mut names = Vec::with_capacity(count);
+    let mut bones = Vec::with_capacity(count);
+    for _ in 0..count { names.push(u32_at(data, *at)?); *at += 4; }
+    for _ in 0..count { bones.push(u32_at(data, *at)?); *at += 4; }
+
+    let mut sizes = vec![0u8; count];
+    let mut type_sets = vec![0u64; count];
+    let mut direction_locked = vec![false; count];
+    let mut legacy_hashes = vec![0u32; count];
+    if slotted {
+        for value in &mut sizes { *value = u8_at(data, *at)?; *at += 1; }
+        for value in &mut type_sets { *value = u64_at(data, *at)?; *at += 8; }
+        for value in &mut direction_locked { *value = u8_at(data, *at)? != 0; *at += 1; }
+        for value in &mut legacy_hashes { *value = u32_at(data, *at)?; *at += 4; }
+    }
+
+    let mut slots = Vec::with_capacity(count);
+    for index in 0..count {
+        let mut rotation = Vec::with_capacity(9);
+        let mut position = Vec::with_capacity(3);
+        for _axis in 0..3 {
+            for _component in 0..3 {
+                rotation.push(f32_at(data, *at)?);
+                *at += 4;
+            }
+            position.push(f32_at(data, *at)?);
+            *at += 4;
+        }
+        slots.push(json!({
+            "slotNameHash": names[index],
+            "boneNameHash": bones[index],
+            "slotSize": sizes[index],
+            "slotTypeSet": format!("{:016X}", type_sets[index]),
+            "slotDirectionLocked": direction_locked[index],
+            "slotLegacyHash": legacy_hashes[index],
+            "rotationRows": rotation,
+            "position": position
+        }));
+    }
+    Some(slots)
+}
+
+fn parse_rslt_slots(data: &[u8]) -> Option<Value> {
+    if data.len() < 28 || data.get(0..4)? != b"RSLT" { return None; }
+    let version = u32_at(data, 4)?;
+    if version > 8 { return None; }
+    let route_count = u32_at(data, 8)? as usize;
+    let container_count = u32_at(data, 12)? as usize;
+    let effect_count = u32_at(data, 16)? as usize;
+    let ik_count = u32_at(data, 20)? as usize;
+    let cone_count = u32_at(data, 24)? as usize;
+    if [route_count, container_count, effect_count, ik_count, cone_count].iter().any(|count| *count > 4096) {
+        return None;
+    }
+    // Current TS4 RSLT v8 uses the same Part/SlottedPart arrays as the
+    // documented s4pi reader. Cone slots are not used by these Build/Buy CCs.
+    if cone_count != 0 { return None; }
+
+    let mut at = 28usize;
+    let routes = parse_slot_parts(data, &mut at, route_count, false)?;
+    if route_count > 0 && !parse_slot_offsets(data, &mut at) { return None; }
+    let containers = parse_slot_parts(data, &mut at, container_count, true)?;
+    if container_count > 0 && !parse_slot_offsets(data, &mut at) { return None; }
+    let effects = parse_slot_parts(data, &mut at, effect_count, false)?;
+    if effect_count > 0 && !parse_slot_offsets(data, &mut at) { return None; }
+    let inverse_kinematics = parse_slot_parts(data, &mut at, ik_count, false)?;
+    if ik_count > 0 && !parse_slot_offsets(data, &mut at) { return None; }
+
+    Some(json!({
+        "version": version,
+        "routes": routes,
+        "containers": containers,
+        "effects": effects,
+        "inverseKinematicsTargets": inverse_kinematics
+    }))
+}
+
+fn collect_slot_resources(package: &Package) -> Vec<Value> {
+    let mut resources = Vec::new();
+    for resource in package.resources.iter().filter(|r| r.kind == TYPE_RSLT) {
+        let objects = context_objects(&resource.data);
+        let payloads: Vec<&[u8]> = if objects.is_empty() { vec![resource.data.as_slice()] } else { objects };
+        for payload in payloads {
+            if let Some(parsed) = parse_rslt_slots(payload) {
+                resources.push(json!({
+                    "resourceKey": {
+                        "instance": format!("{:016X}", resource.instance),
+                        "type": format!("{:08X}", resource.kind),
+                        "group": format!("{:08X}", resource.group)
+                    },
+                    "data": parsed
+                }));
+            }
+        }
+    }
+    resources
+}
+
 fn collect_slot_counts(package: &Package) -> Value {
     let mut counts = [0u32; 5];
     for resource in package.resources.iter().filter(|r| r.kind == TYPE_RSLT) {
@@ -483,6 +591,7 @@ pub fn extract(package: &Package) -> Value {
         "routingFootprint": routing,
         "footprintTemplates": templates,
         "footprintResources": footprint_resources,
+        "slotResources": collect_slot_resources(package),
         "slots": collect_slot_counts(package)
     })
 }
