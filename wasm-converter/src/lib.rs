@@ -1,0 +1,49 @@
+mod dbpf;
+mod glb;
+mod rcol;
+mod texture;
+mod convert;
+
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+pub fn inspect_package(input: &[u8]) -> Result<String, JsValue> {
+    convert::inspect(input).map_err(|message| JsValue::from_str(&message))
+}
+
+#[wasm_bindgen]
+pub fn convert_package(input: &[u8]) -> Result<Vec<u8>, JsValue> {
+    convert::convert(input).map_err(|message| JsValue::from_str(&message))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dbpf;
+
+    fn empty_sims4_package() -> Vec<u8> {
+        let mut bytes = vec![0u8; 100];
+        bytes[0..4].copy_from_slice(b"DBPF");
+        bytes[4..8].copy_from_slice(&2u32.to_le_bytes());
+        bytes[8..12].copy_from_slice(&1u32.to_le_bytes());
+        bytes[36..40].copy_from_slice(&0u32.to_le_bytes());
+        bytes[40..44].copy_from_slice(&96u32.to_le_bytes());
+        bytes[44..48].copy_from_slice(&4u32.to_le_bytes());
+        bytes[64..72].copy_from_slice(&96u64.to_le_bytes());
+        bytes[96..100].copy_from_slice(&0u32.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn reads_empty_sims4_dbpf_container() {
+        let package = dbpf::read(&empty_sims4_package()).expect("valid DBPF");
+        assert_eq!(package.game(), "Sims 4");
+        assert!(package.resources.is_empty());
+    }
+
+    #[test]
+    fn rejects_invalid_dbpf_signature() {
+        let mut bytes = empty_sims4_package();
+        bytes[0] = 0;
+        assert!(dbpf::read(&bytes).is_err());
+    }
+}
