@@ -64,6 +64,59 @@ async function inflateRaw(data: ArrayBuffer): Promise<ArrayBuffer> {
   }
 }
 
+function decodeZipEntryName(
+  archive: ArrayBuffer,
+  nameStart: number,
+  nameLength: number,
+  nameEnd: number,
+  extraLength: number,
+  flags: number
+): string {
+  const originalBytes = new Uint8Array(archive, nameStart, nameLength);
+  const archiveView = new DataView(archive);
+  const extraEnd = nameEnd + extraLength;
+
+  // Info-ZIP Unicode Path extra field (0x7075) takes precedence when its CRC
+  // matches the raw entry name. This preserves UTF-8 names in legacy ZIPs.
+  let extraCursor = nameEnd;
+  while (extraCursor + 4 <= extraEnd) {
+    const id = u16(archiveView, extraCursor);
+    const fieldLength = u16(archiveView, extraCursor + 2);
+    const valueStart = extraCursor + 4;
+    const valueEnd = valueStart + fieldLength;
+    if (valueEnd > extraEnd) break;
+    if (id === 0x7075 && fieldLength >= 5 && new Uint8Array(archive, valueStart, 1)[0] === 1) {
+      const expectedNameCrc = u32(archiveView, valueStart + 1);
+      if (crc32(originalBytes) === expectedNameCrc) {
+        try {
+          return new TextDecoder('utf-8', { fatal: true }).decode(
+            new Uint8Array(archive, valueStart + 5, fieldLength - 5)
+          );
+        } catch {
+          // Invalid Unicode Path field: fall through to the legacy filename.
+        }
+      }
+    }
+    extraCursor = valueEnd;
+  }
+
+  if ((flags & 0x0800) !== 0) {
+    return new TextDecoder('utf-8', { fatal: true }).decode(originalBytes);
+  }
+
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(originalBytes);
+  } catch {
+    // Chinese creator archives commonly use the Windows GBK code page when
+    // the ZIP UTF-8 flag is not set.
+    try {
+      return new TextDecoder('gbk').decode(originalBytes);
+    } catch {
+      return new TextDecoder('windows-1252').decode(originalBytes);
+    }
+  }
+}
+
 async function* iterateZipPackages(
   file: File,
   selectedEntryIndex?: number
@@ -90,7 +143,6 @@ async function* iterateZipPackages(
     throw new Error('Diretório central ZIP fora dos limites do arquivo.');
   }
 
-  const decoder = new TextDecoder('utf-8');
   let cursor = centralOffset;
   let totalUncompressed = 0;
 
@@ -111,7 +163,7 @@ async function* iterateZipPackages(
     if (next > centralOffset + centralSize || nameEnd > view.byteLength) {
       throw new Error('Nome ou metadados de uma entrada ZIP estão fora dos limites.');
     }
-    const name = decoder.decode(new Uint8Array(archive, nameStart, nameLength));
+    const name = decodeZipEntryName(archive, nameStart, nameLength, nameEnd, extraLength, flags);
     cursor = next;
 
     if (!name.toLowerCase().endsWith('.package')) continue;
