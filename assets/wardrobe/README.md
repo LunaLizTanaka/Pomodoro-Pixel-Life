@@ -1,85 +1,91 @@
-# Biblioteca HD Pixel Art do Guarda-Roupa
-
-Esta pasta será a biblioteca central de personagens, roupas e acessórios do Pomodoro Pixel Life.
+# Biblioteca de personagens e assets — Pomodoro Pixel Life
 
 ## Direção visual aprovada
 
-- **Estilo:** HD Pixel Art 2D, com acabamento detalhado, delicado e estético.
-- **Câmera:** permitir zoom para observar personagens e ambientes de perto.
-- **Personalização:** combinar peças prontas e permitir que a usuária crie e importe peças próprias.
-- **Escopo:** pipeline exclusivamente 2D. Não manter modelos, rigs ou pipeline de personagens 3D como parte desta direção.
+- Estética **HD Pixel Art**, detalhada e delicada.
+- Abordagem **híbrida 2.5D**: cenário e câmera em 3D, com personagens/elementos renderizados para preservar a estética pixel art.
+- Câmera com zoom e rotação ao redor do ambiente; observar personagens de frente, lado e costas.
+- Personalização com peças prontas e peças criadas/importadas pela usuária.
+- Personagens caminham pelo cenário e interagem com objetos; cabelo, roupas e acessórios podem ter movimento secundário.
 
-A resolução-base, a escala de pixel e as dimensões definitivas ainda precisam ser testadas com uma personagem-protótipo antes da produção em escala.
+A técnica definitiva dos personagens ainda será escolhida após protótipo. Não manter como decisão definitiva o pipeline exclusivamente 2D descrito anteriormente.
 
-## Princípio de arquitetura
-
-A aparência do personagem deve ser independente de suas ações e comportamentos.
+## Arquitetura: aparência separada de comportamento
 
 - **Aparência:** corpo, cabeça, rosto, cabelo, roupas, calçados e acessórios.
-- **Comportamento/animação:** estados e ações como idle, caminhar, sentar, estudar, dormir e interagir.
-- O jogo deve montar a aparência a partir de camadas/peças compatíveis e aplicar a animação sem exigir um spritesheet completo para cada combinação de roupa, cabelo e acessórios.
-- As animações podem exigir variantes animadas de uma peça ou ajustes por quadro, mas não devem multiplicar assets por todas as combinações possíveis de vestuário.
+- **Rig/animação:** esqueleto ou convenção de movimento padronizada, com ações como idle, caminhar, sentar, estudar, dormir e interagir.
+- Peças intercambiáveis seguem padrões de escala, pivôs, pontos de encaixe, hierarquia e compatibilidade.
+- Movimento secundário de cabelos, tecidos e acessórios pode usar ossos auxiliares, deformação, física controlada ou animações específicas por peça.
+- Uma peça pode exigir ajustes próprios, mas não deve exigir reprogramar todas as ações do personagem.
 
-## Estrutura planejada
+## Opções técnicas a prototipar
 
-- `characters/`: personagens completos e presets para testes.
-- `bases/body/`: corpos-base e variações de silhueta.
-- `bases/heads/`: cabeças e formatos de rosto.
-- `face/eyes/`, `face/eyebrows/`, `face/mouth/`: elementos faciais combináveis.
-- `hair/`: cabelos, franjas, laterais e partes traseiras.
-- `clothing/tops/`, `bottoms/`, `skirts/`, `dresses/`, `outerwear/`, `shoes/`: roupas por categoria.
-- `accessories/`: joias, brincos, chapéus, bolsas e outros acessórios.
-- `spritesheets/`: folhas de sprites organizadas por peça, personagem ou animação.
-- `animations/`: sequências de quadros para idle, caminhada, ações e expressões.
-- `palettes/`: paletas de cores reutilizáveis.
-- `manifests/`: catálogo JSON dos assets, pontos de encaixe, camadas e compatibilidades.
-- `sources/` (quando necessário): arquivos-fonte editáveis e documentação de criação/importação.
+### A — Personagem 3D estilizado com aparência pixel art
+- Malha 3D, rig/esqueleto padronizado e materiais/texturas com estética pixel art.
+- Permite rotação real da câmera e visualização de frente, lado, costas e ângulos intermediários.
+- Cabelos e roupas podem ser peças 3D modulares ligadas ao rig; texturas e detalhes podem ser desenhados em ferramentas 2D.
+- Exige compatibilidade com rig, proporções, encaixes e pesos de deformação definidos.
 
-## Regras de montagem e compatibilidade
+### B — Sprites HD Pixel Art direcionais em cenário 3D
+- Personagens 2D no mundo 3D, com sprites para diferentes direções.
+- Facilita desenhar personagens e roupas diretamente em pixel art.
+- A rotação seleciona a direção de sprite apropriada; não há rotação volumétrica contínua real.
+- Costas, laterais e diagonais exigem vistas e animações correspondentes.
 
-1. Definir resolução-base, escala e dimensões por meio de um protótipo visual e técnico.
-2. Usar uma grade, pivô, alinhamento e pontos de encaixe padronizados.
-3. Definir a ordem de renderização das camadas (por exemplo: cabelo traseiro, corpo, roupa, rosto, cabelo frontal e acessórios), permitindo exceções documentadas.
-4. Registrar quais bases, silhuetas, animações e outras peças cada item suporta.
-5. Garantir que as peças permaneçam alinhadas durante os quadros das animações compatíveis.
-6. Preferir composição em tempo de execução das camadas, evitando gerar e armazenar uma imagem para cada combinação possível.
-7. Preservar transparência e usar escala por múltiplos inteiros/filtragem adequada para não borrar os pixels durante o zoom. O comportamento visual da câmera deverá ser validado no protótipo.
-8. Prever uma validação de importação para verificar dimensões, formato, transparência, pivô, camada, compatibilidade e metadados antes de aceitar uma peça criada pela usuária.
+### C — Solução combinada
+- Usar 3D para cenário, câmera e objetos; combinar personagens 3D e sprites/elementos 2D conforme a necessidade.
+- Validar consistência visual, nitidez, iluminação, profundidade e desempenho.
 
-## Criar e importar peças próprias
+**Hipótese inicial para teste:** experimentar primeiro a opção A para atender à rotação livre desejada, com rig padrão e peças modulares; comparar com B antes de fechar a tecnologia. A escolha final não está implementada nem irrevogavelmente decidida.
 
-O fluxo de autoria deverá permitir que a usuária desenhe peças em uma ferramenta externa de pixel art e importe os arquivos para a biblioteca do jogo. O jogo/editor deverá orientar ou validar:
+## Padrões de compatibilidade a definir
 
-- categoria e identificador único;
-- arquivo e dimensões esperadas;
-- corpo/base e animações compatíveis;
-- camada e ordem de desenho;
-- pivô e pontos de encaixe;
-- paleta ou variações de cor, quando aplicável;
-- autor, origem, licença e atribuições.
+1. Proporções e escala visual.
+2. Rig padrão, nomes/hierarquia de ossos e convenções de animação (se aplicável).
+3. Grade, pivôs, âncoras e pontos de encaixe para cabelos, roupas e acessórios.
+4. Categorias, camadas e regras de sobreposição.
+5. Formatos de arquivos-fonte e importação, incluindo criação de texturas/detalhes em ferramentas 2D.
+6. Compatibilidade de cada peça com corpos, rigs, animações e outras peças.
+7. Renderização pixel art: resolução, filtragem, escala, iluminação e sombras para evitar borrões durante o zoom.
+8. Validação de assets importados: dimensões, formato, transparência quando aplicável, rig, pivôs, encaixes, materiais e metadados.
 
-O formato final de importação e o manifesto ainda serão definidos após escolher a ferramenta de autoria e validar o protótipo.
+## Cabelos, roupas e movimento secundário
+
+Prever cabelos curtos, longos, rabos de cavalo e maria-chiquinhas; partes separadas (base, franja, laterais, pontas e acessórios); movimento secundário específico por penteado; tecidos e acessórios com movimento; limites/colisões para evitar atravessamentos; e fallback para peças sem física própria. Peças podem fornecer parâmetros de movimento ou ossos auxiliares e herdar as animações principais do rig sempre que compatíveis.
+
+## Criação e importação de peças próprias
+
+O objetivo é permitir adicionar conteúdo sem alterar o código do jogo. Documentar como:
+- criar texturas, padrões, detalhes e sprites em ferramenta 2D;
+- criar/adaptar peças 3D modulares caso o protótipo confirme personagens 3D;
+- definir categoria, identificador, escala, pivô, encaixes e compatibilidade;
+- configurar materiais, paletas e movimento secundário;
+- pré-visualizar e validar a peça antes de adicioná-la à biblioteca.
+
+Formato final de importação e editor serão definidos após escolher o protótipo e a engine.
 
 ## Licenças e procedência
 
-1. Registrar origem, autor, licença e atribuição exigida para cada asset.
-2. Não adicionar assets externos sem verificar a licença e a permissão de uso, modificação e redistribuição no projeto.
-3. Distinguir claramente assets próprios, assets licenciados e placeholders.
-4. Não afirmar que um asset foi baixado ou incorporado sem que isso tenha sido efetivamente realizado.
+Registrar origem, autor, licença e atribuições exigidas. Não incluir assets externos sem verificar permissões de uso, modificação e redistribuição. Distinguir assets próprios, licenciados e placeholders. Não afirmar que um asset foi incorporado sem isso ter ocorrido.
 
 ## Plano de validação
 
-1. Criar uma personagem-protótipo com uma base, rosto, cabelo, uma roupa e acessórios.
-2. Testar troca de peças sem reconstruir o personagem inteiro.
-3. Validar pelo menos idle, caminhada e uma ação sentada (por exemplo, estudar).
-4. Testar zoom em diferentes níveis e conferir nitidez, alinhamento e legibilidade dos detalhes.
-5. Importar uma peça de teste criada externamente e verificar o fluxo de validação.
-6. Só então fechar resolução, convenções de nomes, manifesto e estrutura definitiva da biblioteca.
+1. Construir um cômodo 3D simples com câmera orbitável e zoom.
+2. Criar uma personagem-protótipo HD Pixel Art.
+3. Testar vistas frontal, lateral, traseira e ângulos intermediários.
+4. Testar idle, caminhada e uma ação sentada (estudar).
+5. Trocar cabelo, roupa e acessórios sem reconstruir o conjunto de animações.
+6. Testar movimento secundário do cabelo e de uma peça de roupa.
+7. Importar uma peça criada externamente.
+8. Avaliar nitidez, iluminação, sombras, desempenho e facilidade de autoria.
+9. Comparar personagem 3D com sprites direcionais antes de fechar o pipeline.
 
-## Estado
+## Estado atual
 
-A direção aprovada é HD Pixel Art 2D com personalização modular, incluindo peças prontas e criação/importação de peças próprias. A arquitetura separa aparência de ações/animações. Nenhum modelo 3D faz parte do pipeline ativo.
+**Confirmado:** estética HD Pixel Art, personalização com peças prontas e próprias, ambiente 3D com câmera móvel e exploração de abordagem híbrida 2.5D.
+
+**Em aberto:** técnica definitiva dos personagens (3D estilizado, sprites 2D direcionais ou combinação), engine, rig, resolução, formatos e ferramenta de autoria. Não prometer compatibilidade universal sem padrões e testes.
 
 ## Próxima etapa
 
-Definir a especificação do protótipo: escala visual, resolução-base, grade/pivô, camadas, formato de arquivo e primeira personagem de teste. As escolhas devem ser validadas em conjunto antes de produzir um grande catálogo de peças.
+Criar um protótipo comparativo: quarto 3D com câmera orbitável e personagem estilizada, avaliando rotação, animações, modularidade e fluxo de criação/importação de peças.
