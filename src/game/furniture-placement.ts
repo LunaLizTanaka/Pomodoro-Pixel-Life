@@ -36,6 +36,19 @@ export function normalizeFurniturePlacements(value: unknown): FurniturePlacement
     const anchor = typeof item.anchor === 'string' && anchors.includes(item.anchor as FurnitureAnchor)
       ? item.anchor as FurnitureAnchor : undefined;
     const y = Number.isFinite(item.y) ? clampFurnitureHeight(item.y as number) : undefined;
+    const parentFurnitureId = typeof item.parentFurnitureId === 'string' &&
+      item.parentFurnitureId.length > 0 && item.parentFurnitureId.length <= 120 &&
+      item.parentFurnitureId !== item.id ? item.parentFurnitureId : undefined;
+    const parentSlotResourceKey = parentFurnitureId &&
+      typeof item.parentSlotResourceKey === 'string' && item.parentSlotResourceKey.length <= 100
+      ? item.parentSlotResourceKey : undefined;
+    const parentSlotIndex = parentSlotResourceKey && Number.isInteger(item.parentSlotIndex) &&
+      (item.parentSlotIndex as number) >= 0 && (item.parentSlotIndex as number) < 4096
+      ? item.parentSlotIndex as number : undefined;
+    const slotRotationRows = parentSlotIndex !== undefined &&
+      Array.isArray(item.slotRotationRows) && item.slotRotationRows.length === 9 &&
+      item.slotRotationRows.every(Number.isFinite)
+      ? item.slotRotationRows.map(Number) : undefined;
     const validInteractions = ['bed', 'desk', 'kitchen', 'sofa', 'phone', 'bathroom', 'plant'];
     const interaction = typeof item.interaction === 'string' && validInteractions.includes(item.interaction)
       ? item.interaction as FurniturePlacement['interaction'] : undefined;
@@ -46,7 +59,9 @@ export function normalizeFurniturePlacements(value: unknown): FurniturePlacement
       scale: clampFurnitureScale(Number.isFinite(item.scale) ? item.scale as number : 1),
       ...(interaction ? { interaction } : {}),
       ...(anchor ? { anchor } : {}),
-      ...(y !== undefined ? { y } : {})
+      ...(y !== undefined ? { y } : {}),
+      ...(parentFurnitureId && parentSlotResourceKey && parentSlotIndex !== undefined && slotRotationRows
+        ? { parentFurnitureId, parentSlotResourceKey, parentSlotIndex, slotRotationRows } : {})
     });
     seen.add(item.id);
   }

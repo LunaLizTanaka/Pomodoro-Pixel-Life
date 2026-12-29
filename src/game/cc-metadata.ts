@@ -68,6 +68,17 @@ export interface CcSlotResource {
   resourceKey: CcResourceKey;
   data: CcSlotResourceData;
 }
+export interface ResolvedContainerSlot {
+  resourceKey: CcResourceKey;
+  resourceKeyId: string;
+  slotIndex: number;
+  slotNameHash: number;
+  slotSize: number;
+  slotTypeSet: string;
+  slotDirectionLocked: boolean;
+  position: [number, number, number];
+  rotationRows: number[];
+}
 
 export interface CcAssetManifest {
   schemaVersion?: number;
@@ -239,6 +250,40 @@ export function getPrimaryObjectDefinition(manifest?: CcAssetManifest): CcObject
   return (primaryCatalogInstance
     ? manifest.objectDefinitions.find(item => item.instance.toUpperCase() === primaryCatalogInstance.toUpperCase())
     : undefined) ?? manifest.objectDefinitions[0];
+}
+
+export function getManifestSlotDecoSize(manifest?: CcAssetManifest): number {
+  const definition = getPrimaryObjectDefinition(manifest);
+  const entry = manifest?.catalogEntries?.find(item =>
+    definition && item.instance.toUpperCase() === definition.instance.toUpperCase()
+  ) ?? manifest?.catalogEntries?.[0];
+  return Math.max(0, Math.min(3, Math.trunc(entry?.slotDecoSize ?? manifest?.slotDecoSize ?? 0)));
+}
+
+export function getContainerSlots(manifest?: CcAssetManifest): ResolvedContainerSlot[] {
+  const definition = getPrimaryObjectDefinition(manifest);
+  if (!definition) return [];
+  const result: ResolvedContainerSlot[] = [];
+  for (const key of definition.definition.slots ?? []) {
+    const resource = manifest?.slotResources?.find(item => sameResourceKey(item.resourceKey, key));
+    if (!resource) continue;
+    const resourceKeyId = [key.type, key.group, key.instance].map(value => value.toUpperCase()).join(':');
+    resource.data.containers.forEach((slot, slotIndex) => {
+      if (!slot.position.every(Number.isFinite) || !slot.rotationRows.every(Number.isFinite)) return;
+      result.push({
+        resourceKey: key,
+        resourceKeyId,
+        slotIndex,
+        slotNameHash: slot.slotNameHash,
+        slotSize: slot.slotSize,
+        slotTypeSet: slot.slotTypeSet,
+        slotDirectionLocked: slot.slotDirectionLocked,
+        position: [slot.position[0], slot.position[1], slot.position[2]],
+        rotationRows: [...slot.rotationRows]
+      });
+    });
+  }
+  return result;
 }
 
 export function getPlacementFootprint(manifest?: CcAssetManifest): CcFootprintPolygon | undefined {

@@ -14,6 +14,11 @@ export type FurnitureAnchor = 'floor' | 'wall' | 'ceiling' | 'surface';
 export interface FurniturePlacement {
   id: string; assetId: string; name: string; x: number; z: number; rotation: number;
   scale?: number; interaction?: FurnitureInteractionId; anchor?: FurnitureAnchor; y?: number;
+  /** Local attachment to another placed furniture object's RSLT container slot. */
+  parentFurnitureId?: string;
+  parentSlotResourceKey?: string;
+  parentSlotIndex?: number;
+  slotRotationRows?: number[];
 }
 export interface WorldState {
   placedFurniture?: FurniturePlacement[];
