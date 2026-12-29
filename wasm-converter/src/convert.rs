@@ -392,6 +392,47 @@ mod corpus_tests {
             document["scenes"].as_array().is_some_and(|scenes| !scenes.is_empty()),
             "{name}: generated GLB has no scene"
         );
+        let meshes = document["meshes"].as_array().expect("mesh array");
+        let accessors = document["accessors"].as_array().expect("accessor array");
+        let mut primitive_count = 0usize;
+        let mut total_triangles = 0usize;
+        let mut model_extent = 0.0f64;
+        for mesh in meshes {
+            let primitives = mesh["primitives"].as_array().expect("mesh primitive array");
+            assert!(!primitives.is_empty(), "{name}: a mesh has no primitives");
+            for primitive in primitives {
+                primitive_count += 1;
+                let position_index = primitive["attributes"]["POSITION"]
+                    .as_u64().expect("POSITION accessor") as usize;
+                let position = accessors.get(position_index).expect("POSITION accessor exists");
+                let count = position["count"].as_u64().expect("POSITION count") as usize;
+                assert!(count >= 3, "{name}: POSITION accessor has fewer than three vertices");
+                let min = position["min"].as_array().expect("POSITION min bounds");
+                let max = position["max"].as_array().expect("POSITION max bounds");
+                assert_eq!(min.len(), 3, "{name}: POSITION min must be VEC3");
+                assert_eq!(max.len(), 3, "{name}: POSITION max must be VEC3");
+                let mut primitive_extent = 0.0f64;
+                for axis in 0..3 {
+                    let lo = min[axis].as_f64().expect("finite POSITION min");
+                    let hi = max[axis].as_f64().expect("finite POSITION max");
+                    assert!(lo.is_finite() && hi.is_finite() && hi >= lo,
+                        "{name}: invalid POSITION bounds");
+                    primitive_extent = primitive_extent.max(hi - lo);
+                }
+                assert!(primitive_extent > 1e-5, "{name}: primitive has degenerate spatial bounds");
+                model_extent = model_extent.max(primitive_extent);
+
+                let index_index = primitive["indices"].as_u64().expect("indices accessor") as usize;
+                let indices = accessors.get(index_index).expect("indices accessor exists");
+                let index_count = indices["count"].as_u64().expect("index count") as usize;
+                assert!(index_count >= 3 && index_count % 3 == 0,
+                    "{name}: primitive indices are not a non-empty triangle list");
+                total_triangles += index_count / 3;
+            }
+        }
+        assert!(primitive_count > 0, "{name}: no usable mesh primitives");
+        assert!(total_triangles > 0, "{name}: no triangles in converted model");
+        assert!(model_extent > 1e-5, "{name}: all model bounds are degenerate");
     }
 
     #[test]
@@ -401,29 +442,6 @@ mod corpus_tests {
         for package_name in sample_packages() {
             let bytes = std::fs::read(root.join(package_name))
                 .unwrap_or_else(|error| panic!("{package_name}: {error}"));
-            let package = dbpf::read(&bytes).expect("read corpus DBPF for diagnostics");
-            let model_keys = crate::metadata::model_resource_keys(&package);
-            eprintln!(
-                "CC MODEL GRAPH {} objectModelKeys={:?}",
-                package_name,
-                model_keys.iter().map(|key| format!("{:08X}:{:08X}:{:016X}", key.type_id, key.group, key.instance)).collect::<Vec<_>>()
-            );
-            for resource in package.resources.iter().filter(|resource|
-                resource.kind == dbpf::TYPE_MODL || resource.kind == dbpf::TYPE_MLOD
-            ) {
-                let key = ResourceKey { instance: resource.instance, type_id: resource.kind, group: resource.group };
-                let layout = rcol::Rcol::parse(&resource.data).map(|container| {
-                    (0..container.len()).map(|index| {
-                        let tag = container.tag(index).map(|value| String::from_utf8_lossy(value).into_owned()).unwrap_or_default();
-                        let version = container.chunk(index).map(|chunk| u32::from_le_bytes(chunk.get(4..8).unwrap_or(&[0;4]).try_into().unwrap_or([0;4]))).unwrap_or(0);
-                        format!("{tag}@{version:08X}")
-                    }).collect::<Vec<_>>()
-                });
-                eprintln!(
-                    "CC MODEL RESOURCE {} key={:08X}:{:08X}:{:016X} matched={} chunks={:?}",
-                    package_name, key.type_id, key.group, key.instance, model_keys.contains(&key), layout
-                );
-            }
             let assets = convert_assets(&bytes)
                 .unwrap_or_else(|error| panic!("{package_name}: conversion failed: {error}"));
             assert!(!assets.is_empty(), "{package_name}: no GLB assets were emitted");

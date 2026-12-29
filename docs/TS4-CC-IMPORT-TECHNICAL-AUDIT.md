@@ -6,7 +6,7 @@ Atualizado em 29/12/2026. Branch de trabalho: `feat/life-sim-browser-mvp`.
 
 A análise foi feita sobre o conversor Rust/WebAssembly real em `wasm-converter/`, a integração TypeScript/Three.js e oito pacotes de CC que já pertencem ao projeto, em `public/assets/furniture/custom-cc/`.
 
-Os oito arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `IMG`, catálogo `COBJ`, definição `OBJD`, footprint `FTPT`, slots `RSLT`, tabelas de strings e outros dados. Tamanho e contagem variam por pacote; o inventário inicial está registrado acima no histórico desta auditoria.
+Os onze arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `IMG`, catálogo `COBJ`, definição `OBJD`, footprint `FTPT`, slots `RSLT`, tabelas de strings e outros dados. Tamanho e contagem variam por pacote; o inventário inicial está registrado acima no histórico desta auditoria.
 
 **Importante:** DBPF é um contêiner/indexador de recursos. O objeto não é um único modelo 3D. A definição de catálogo, a definição do objeto, os recursos geométricos, materiais/texturas, slots e footprint precisam ser relacionados pelas chaves de recurso.
 
@@ -23,10 +23,12 @@ Os oito arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `I
 
 ### Modelo e materiais
 
-- `MODL` fornece a descrição/associação de níveis de detalhe; `MLOD` contém grupos de geometria.
-- RCOL relaciona os grupos às estruturas de formato de vértice, buffers e índices (`VRTF`, `VBUF`, `IBUF`) e aos materiais.
+- `MODL` fornece a descrição/associação de níveis de detalhe; `MLOD` contém grupos de geometria. Um descritor pode apontar para chunks internos ao próprio RCOL ou para recursos DBPF externos através de referências delayed.
+- RCOL relaciona os grupos às estruturas de formato de vértice, buffers e índices (`VRTF`, `VBUF`, `IBUF`) e aos materiais. As referências são codificadas por tipo (public/private/delayed) e índice baseado em 1; referências privadas usam o prefixo de chunks públicos, e delayed aponta para a tabela de chaves externas do contexto.
 - Referências internas de RCOL são relativas ao chunk que as contém. Grupos podem compartilhar buffers; offsets e contagens precisam ser limitados e validados.
 - Materiais usam referências a recursos; a comparação apenas por instance ID é insuficiente.
+- Os formatos VRTF são interpretados pelo código declarado no descritor; IBUF distingue índices 16/32 bit, diferencial e tipo de primitiva.
+- A seleção do MODL escolhe o melhor LOD visual disponível (high, depois medium/low) e exclui IDs de shadow LOD.
 - As referências de textura também precisam preservar type e group. Para TGI ITG, a normalização do instance precede a comparação com o índice DBPF.
 - O conversor suporta um conjunto delimitado de imagens e formatos comprimidos. ATI2/BC5 agora é reconhecido como mapa normal de dois canais. Isso não equivale a afirmar suporte universal a todos os formatos de textura do jogo, estados de material ou recolors.
 
@@ -45,11 +47,12 @@ Os oito arquivos são DBPF 2.1, com recursos de modelo `MODL`/`MLOD`, imagens `I
 2. **Dados de posicionamento:** a leitura COBJ agora preserva registros por swatch, incluindo flags, SlotTypeSet e SlotDecoSize; não combina flags de vários registros com OR.
 3. **OBJD:** foi adicionado parser da tabela de propriedades, para preservar model/rig/slot/footprint/tuning/components/materialVariant/price/environment score e ligar as entradas de catálogo pela instance ID.
 4. **Slots RSLT:** o parser lê rotas, recipientes, efeitos, alvos IK, cones, transforms, slot size, SlotTypeSet, direction lock, hashes e offsets; totais são calculados a partir dos recursos efetivamente analisados.
-5. **Seleção de modelo:** o conversor usa as referências de modelo contidas em OBJD quando elas estão disponíveis, evitando converter malhas desconectadas do objeto.
-6. **Footprint:** os recursos FTPT são preservados individualmente por chave, com suas referências a templates. A integração tenta resolver os encadeamentos referenciados pelo OBJD e evita substituir uma dependência externa por footprint sem relação.
-7. **Materiais:** o parser compara os recursos por chave completa e normaliza o instance dos TGI ITG. Foi adicionado teste para impedir regressão.
-8. **Texturas:** foi adicionado suporte ATI2/BC5 como normal map, mantendo o tratamento de canal necessário para conversão em glTF.
-9. **Integração no jogo:** o GLB é armazenado junto de um manifesto JSON no IndexedDB. O jogo passou a preservar escala relativa/origem X/Z em vez de inferir uma escala pelo nome do arquivo. Há pontos de ancoragem de piso, parede, teto e superfície; itens de parede/teto não bloqueiam a caminhada.
+5. **Grafo de modelo/LOD:** as referências de RCOL agora distinguem chunks públicos, privados e recursos delayed usando os índices definidos pelo formato. Quando o MODL aponta para um MLOD externo, o conversor resolve o TGI completo dentro do mesmo DBPF e agrega apenas o LOD visual escolhido; não confunde LODs de sombra nem objetos de outro grupo.
+6. **Geometria:** os campos Format de VRTF são interpretados explicitamente; IBUF suporta índices de 16/32 bits, diferencial e triangulação de listas, strips, fans e quads. Malhas com índices fora de faixa são rejeitadas em vez de terem índices removidos e topologia alterada.
+7. **Footprint:** os recursos FTPT são preservados individualmente por chave, com suas referências a templates. A integração tenta resolver os encadeamentos referenciados pelo OBJD e evita substituir uma dependência externa por footprint sem relação.
+8. **Materiais:** o parser compara os recursos por chave completa e normaliza o instance dos TGI ITG. Foi adicionado teste para impedir regressão.
+9. **Texturas:** foi adicionado suporte ATI2/BC5 como normal map, mantendo o tratamento de canal necessário para conversão em glTF.
+10. **Integração no jogo:** o GLB é armazenado junto de um manifesto JSON no IndexedDB. O jogo passou a preservar escala relativa/origem X/Z em vez de inferir uma escala pelo nome do arquivo. Há pontos de ancoragem de piso, parede, teto e superfície; itens de parede/teto não bloqueiam a caminhada.
 
 ## Verificação com o corpus do projeto
 
