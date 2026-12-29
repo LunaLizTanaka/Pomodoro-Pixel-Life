@@ -53,6 +53,51 @@ Organizar os assets originais em categorias independentes:
 
 Cada item deve ter um manifesto JSON com identificador, categoria, formato, compatibilidade de rig, dependências, licença, atribuição e origem. A aparência deve ser original, inspirada em princípios gerais de anime 3D, sem reproduzir personagens ou arquivos protegidos.
 
+
+## Referências visuais fornecidas pelo usuário — primeira análise
+
+As três imagens anexadas nesta conversa passam a ser a referência visual primária do projeto. Esta seção descreve características gerais observáveis, sem identificar ou reproduzir personagens protegidos.
+
+### Imagem 1 — close-up facial
+- Cabeça anime estilizada com face pequena, queixo suave e nariz/boca discretos.
+- Olhos grandes azul-violeta, com íris em gradiente, brilho e contorno escuro bem definido.
+- Bochechas levemente rosadas e pele clara com sombreamento suave.
+- Cabelo loiro-bege/rosado, com franja longa em mechas sobrepostas, laterais volumosas e fios desenhados sobre grandes massas de cabelo.
+- Sombreamento cel-shaded com transições suaves e linhas finas para separar mechas.
+- Prioridade de produção: qualidade do rosto, olhos e cabelo em close-up; o cabelo não pode parecer uma única peça lisa.
+
+### Imagem 2 — modelo 3D em pose de referência
+- Modelo tridimensional apresentado em pose T/A para inspeção de corpo, roupa e cabelo.
+- Proporções deliberadamente fofas/chibi: cabeça grande em relação ao corpo, membros e tronco compactos.
+- Cabelo longo em camadas, com mechas individuais e acessórios/orelhas integrados à silhueta.
+- Roupa alternativa gótica: mangas amplas, tecido xadrez, corpete ajustado, saia em camadas e pequenos detalhes decorativos.
+- A imagem sugere que o editor deve oferecer uma visualização de corpo inteiro e uma pose neutra para inspeção de clipping, encaixe das roupas e deformação do rig.
+- Não fixa uma única proporção para todos os personagens: considerar presets de proporção (anime padrão e chibi) sem misturar automaticamente os rigs.
+
+### Imagem 3 — roupa e apresentação de corpo inteiro
+- Personagem de corpo inteiro com proporção anime estilizada, pernas longas e silhueta delicada.
+- Paleta pastel rosa/lilás combinada com preto, branco e pequenos detalhes dourados.
+- Vestido escuro com gola/decote contrastante, laços, botões, saia rodada, mangas brancas volumosas e babados.
+- Acessórios independentes: boina, gargantilha, pingente, meias/perneiras franzidas e sapatos.
+- Cabelo longo rosa claro, com mechas frontais e laterais; aparência de volume e movimento.
+- Prioridade de produção: roupas em camadas com acabamento de costura, renda, babados, botões, laços e materiais diferentes.
+
+### Requisitos de arte derivados das três referências
+
+1. **Rosto configurável:** formato do rosto, olhos, íris, sobrancelhas, boca, blush e expressões.
+2. **Cabelo modular de verdade:** base/cap, franja, laterais, parte traseira, rabos/tranças e acessórios como peças combináveis.
+3. **Proporções selecionáveis:** anime estilizado como padrão e opção chibi; proporções devem ser compatíveis com o esqueleto e as roupas.
+4. **Vestuário em camadas:** corpo base, roupa interna, peça principal, sobreposição, mangas, saia/calça, meias e calçados.
+5. **Detalhes de acabamento:** renda, babados, costuras, botões, fivelas, laços, estampas e acessórios como componentes separados sempre que viável.
+6. **Materiais distintos:** pele, cabelo, olhos, tecido, couro, metal e materiais translúcidos; permitir recoloração sem destruir detalhes de textura.
+7. **Duas câmeras no editor:** close-up facial e visualização de corpo inteiro; pose neutra para inspeção e pose natural para apresentação.
+8. **Animação e física com limites:** cabelo, laços e tecidos podem ter movimento secundário, mas com custo controlado para navegador.
+9. **Acessibilidade de personalização:** salvar e restaurar cada combinação por identificadores de peças, paletas e parâmetros em JSON.
+
+### Critério de qualidade
+Não considerar uma base aprovada apenas por ser VRM/GLB ou gratuita. Avaliar close-up facial, silhueta do cabelo, deformação do corpo, qualidade das texturas, encaixe das roupas, expressões, licença e desempenho no navegador. Os modelos gratuitos servem como ponto de partida técnico; se não atingirem o padrão visual, devem ser substituídos ou retrabalhados com assets originais/licenciados.
+
+
 ## Próximos passos
 
 1. Receber imagens de referência do usuário e extrair características visuais (não copiar personagens/assets).
