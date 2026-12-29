@@ -2,9 +2,12 @@ use crate::dbpf::{self, Package};
 use crate::glb;
 use crate::rcol::{self, Mesh};
 use crate::texture::{self, Image};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const MAX_INPUT_BYTES: usize = 50 * 1024 * 1024;
+const MAX_DECODED_TEXTURE_PIXELS: u64 = 12 * 1024 * 1024;
+const MAX_DECODED_TEXTURES: usize = 24;
+const MAX_RECOLOUR_REFERENCES_PER_MESH: usize = 4;
 
 fn best_models(package: &Package) -> Vec<Mesh> {
     let mut best: HashMap<u64, (usize, Vec<Mesh>)> = HashMap::new();
@@ -31,16 +34,85 @@ fn best_models(package: &Package) -> Vec<Mesh> {
     models.into_iter().flat_map(|(_, meshes)| meshes).collect()
 }
 
-fn decoded_images(package: &Package) -> HashMap<u64, Image> {
-    let mut images = HashMap::new();
-    for resource in package.textures() {
-        if resource.kind != dbpf::TYPE_IMG {
-            continue;
+fn add_decoded_texture(
+    images: &mut HashMap<u64, Image>,
+    total_pixels: &mut u64,
+    id: u64,
+    data: &[u8],
+) {
+    if images.contains_key(&id) || images.len() >= MAX_DECODED_TEXTURES {
+        return;
+    }
+    let Ok(image) = texture::decode(data) else {
+        return;
+    };
+    let pixels = (image.width as u64) * (image.height as u64);
+    if total_pixels.saturating_add(pixels) > MAX_DECODED_TEXTURE_PIXELS {
+        return;
+    }
+    *total_pixels += pixels;
+    images.insert(id, image);
+}
+
+fn decoded_images(package: &Package, meshes: &[Mesh]) -> HashMap<u64, Image> {
+    let mut requested = Vec::new();
+    let mut seen = HashSet::new();
+
+    // Prefer the textures actually referenced by selected meshes. Keep only a
+    // few recolours per mesh instead of decoding every IMG in the package.
+    for mesh in meshes {
+        for id in mesh.palette.iter().take(MAX_RECOLOUR_REFERENCES_PER_MESH) {
+            if seen.insert(*id) {
+                requested.push(*id);
+            }
+            if requested.len() >= MAX_DECODED_TEXTURES {
+                break;
+            }
         }
-        if let Ok(image) = texture::decode(&resource.data) {
-            images.insert(resource.instance, image);
+        if let Some(id) = mesh.normal {
+            if seen.insert(id) && requested.len() < MAX_DECODED_TEXTURES {
+                requested.push(id);
+            }
+        }
+        if requested.len() >= MAX_DECODED_TEXTURES {
+            break;
         }
     }
+
+    let mut images = HashMap::new();
+    let mut total_pixels = 0u64;
+
+    for id in requested {
+        if let Some(resource) = package.resources.iter().find(|resource| {
+            resource.kind == dbpf::TYPE_IMG && resource.instance == id
+        }) {
+            add_decoded_texture(&mut images, &mut total_pixels, id, &resource.data);
+        }
+        if images.len() >= MAX_DECODED_TEXTURES
+            || total_pixels >= MAX_DECODED_TEXTURE_PIXELS
+        {
+            break;
+        }
+    }
+
+    // Some packages omit in-package material references. In that case, offer
+    // a bounded fallback set so an available diffuse can still be selected.
+    if images.is_empty() {
+        for resource in package.resources.iter().filter(|resource| resource.kind == dbpf::TYPE_IMG) {
+            add_decoded_texture(
+                &mut images,
+                &mut total_pixels,
+                resource.instance,
+                &resource.data,
+            );
+            if images.len() >= MAX_DECODED_TEXTURES
+                || total_pixels >= MAX_DECODED_TEXTURE_PIXELS
+            {
+                break;
+            }
+        }
+    }
+
     images
 }
 
@@ -100,7 +172,7 @@ pub fn convert(input: &[u8]) -> Result<Vec<u8>, String> {
     if meshes.is_empty() {
         return Err("no_mesh".into());
     }
-    let images = decoded_images(&package);
+    let images = decoded_images(&package, &meshes);
     let fallback = choose_fallback_texture(&images);
 
     let mut builder = glb::Builder::new();
