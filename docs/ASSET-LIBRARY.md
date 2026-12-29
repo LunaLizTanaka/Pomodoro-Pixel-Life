@@ -54,8 +54,8 @@ Implementado:
 - ZIP stored/deflate, CRC32, limites contra conteúdo excessivo e decodificação de nomes UTF-8, GBK e Info-ZIP Unicode Path.
 - Web Worker cancelável para inventário e conversão.
 - Núcleo Rust/WebAssembly baseado em `sims-package2glb`, com saída GLB e limites de memória.
-- Botão de conversão por pacote; modelos convertidos podem ser guardados em Dexie/IndexedDB.
-- Prévia 3D independente da sala com rotação e zoom; botão de download do GLB.
+- Botão de conversão por pacote; cada instância de modelo distinta dentro do pacote é exportada como GLB separado e cada saída pode ser guardada individualmente em Dexie/IndexedDB.
+- Prévia 3D independente da sala com rotação e zoom; cada modelo separado tem seu próprio botão de prévia e download.
 - Nenhum upload automático de `.package` ou GLB; os arquivos originais e as seis saídas de teste permaneceram locais.
 
 Ainda pendente:
@@ -93,3 +93,7 @@ Referências:
 5. Associar ações contextuais que façam sentido para o móvel.
 6. Verificar que a personagem não atravessa o móvel e consegue chegar ao ponto de interação.
 7. Não remover o fallback até o modelo convertido carregar corretamente e ser validado visualmente no cômodo.
+
+## Exportação multiobjeto (correção em 2026-12-29)
+
+A primeira versão achatava todos os meshes escolhidos de um `.package` em um único GLB. Isso misturava objetos independentes. A correção atual agrupa por instance ID de MODL/MLOD e gera um GLB por instância, mantendo juntas as malhas que compõem o mesmo objeto. A biblioteca apresenta e armazena cada saída separadamente. A nova versão ainda precisa passar pelos checks do GitHub Actions e ser repetida com os pacotes reais para confirmar quantas saídas cada pacote produz.
