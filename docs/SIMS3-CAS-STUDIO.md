@@ -21,7 +21,7 @@ A ferramenta será hospedada junto do site do projeto. O processamento dos arqui
 O conversor atual não deve ser anunciado como leitor completo de CC de CAS do The Sims 3.
 
 1. A interface da biblioteca existente informa que o fluxo atual é voltado a conteúdo do The Sims 4.
-2. O leitor DBPF reconhece o marcador de compressão associado a pacotes do The Sims 3, mas a implementação atual preserva esse payload como bytes opacos; isso não equivale a implementar a descompressão RefPack necessária para converter todos os recursos do TS3.
+2. O leitor DBPF implementa descompressão RefPack com limites de tamanho e memória. Isso permite ler os recursos comprimidos, mas não significa que todos os tipos de recurso do TS3 já sejam interpretados. A prévia automática atual procura miniaturas PNG; texturas DDS ainda são inventariadas, mas não aparecem como miniaturas.
 3. O exportador atual concentra-se em recursos MODL/MLOD/RCOL e meshes de objetos. Conteúdo de CAS requer outros tipos e relações de recursos, especialmente CASP, GEOM e imagens/texturas associadas.
 4. Uma malha de roupa ou cabelo não pode ser simplesmente anexada ao avatar VRM. É necessário compreender o esqueleto, pesos, bind poses, morphs/partes e convenções de corpo do The Sims 3, e então adaptar a malha ao avatar-base.
 5. O site hospedado é estático; a hospedagem não deve receber nem armazenar automaticamente os arquivos pessoais de CC.
@@ -136,6 +136,23 @@ Limites desta entrega:
 5. Montar um avatar-base licenciado e então testar cabelo/roupa como a primeira peça vestível.
 
 Não chamar o módulo de CAS completo antes de CASP, texturas, rigging e pelo menos uma peça vestível terem sido validados numa Sim-base.
+
+## Teste com os dois pacotes fornecidos em 2026-12-30
+
+Os arquivos foram analisados localmente, sem serem adicionados ao GitHub ou enviados ao servidor. A verificação reproduziu a leitura de cabeçalho/índice DBPF e a rotina RefPack presente em `cas-wasm/src/lib.rs`. O ambiente desta sessão não tinha `cargo`/ `rustc`, portanto isto não substitui a execução do binário WASM no navegador nem `cargo test`.
+
+| Pacote | Entradas DBPF | Recursos RefPack | Texturas DDS | CASP | GEOM |
+|---|---:|---:|---:|---:|---:|
+| `DEFAULT_Stylistroom_Weeb_RandomSimAddict.package` | 8 | 7/7 decodificadas | 4 | 0 | 0 |
+| `DEFAULT_CASroom_Wild Forest_RandomSimAddict.package` | 22 | 21/21 decodificadas | 17 | 0 | 0 |
+
+Todas as entradas comprimidas produziram o tamanho descomprimido declarado no índice, sem erro. As texturas identificadas são DDS:
+- Stylistroom Weeb: três texturas 512×512 DXT5 e uma 2048×2048 DXT5.
+- CASroom Wild Forest: onze texturas 512×512 DXT5, três 2048×2048 DXT5, duas 512×512 DXT1 e uma 256×256 DXT1.
+
+Os dois pacotes contêm recursos de objeto, não peças de CAS: MODL, VPXY, OBJK e OBJD; o Wild Forest também contém MLOD. Nenhum contém CASP ou GEOM, então eles validam a leitura do contêiner e a descompressão, mas **não servem como fixtures para testar roupa/cabelo ou a prévia de malha de CAS**. Os tipos MODL, MLOD, OBJD e OBJK foram adicionados ao inventário com nomes legíveis.
+
+O teste também revelou uma classificação incorreta: a presença de VPXY sozinha fazia um pacote de objeto parecer um slider. A heurística foi corrigida para não usar VPXY como sinal suficiente, e foram adicionados testes unitários para VPXY isolado e BOND.
 
 ## Pasta local para arquivos de teste
 
