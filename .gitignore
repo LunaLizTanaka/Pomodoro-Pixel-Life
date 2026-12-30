@@ -3,3 +3,6 @@ dist/
 coverage/
 .DS_Store
 *.log
+# Local-only Sims 3 CC test inputs; never commit player packages.
+cas-tests/packages/*
+!cas-tests/packages/README.md
