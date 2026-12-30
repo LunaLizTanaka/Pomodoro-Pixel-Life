@@ -35,9 +35,15 @@ jobs:
         uses: jetli/wasm-pack-action@v0.4.0
         with:
           version: 'v0.15.2'
-      - name: Test Sims CC converter core
+      - name: Test independent The Sims 3 CAS reader
+        run: cargo test --manifest-path cas-wasm/Cargo.toml
+      - name: Build The Sims 3 CAS reader for browser
+        working-directory: cas-wasm
+        run: wasm-pack build --release --target web --no-opt --out-dir ../public/cas-wasm --out-name sims3_cas
+      # The legacy Sims 4 object converter remains isolated from the TS3 CAS page.
+      - name: Test legacy Sims CC converter core
         run: cargo test --manifest-path wasm-converter/Cargo.toml
-      - name: Build Sims CC converter for browser
+      - name: Build legacy Sims CC converter for existing furniture prototype
         working-directory: wasm-converter
         run: wasm-pack build --release --target web --no-opt --out-dir ../public/wasm --out-name sims_converter
       - name: Install dependencies
