@@ -15,8 +15,8 @@ type ResultItem = { id: number; fileName: string; summary: Summary; preview: str
 type WorkerMessage =
   | { type: 'complete'; id: number; fileName: string; summary: Summary; preview: ArrayBuffer | null }
   | { type: 'failure'; id: number; fileName: string; message: string }
-  | { type: 'geom-complete'; id: number; fileName: string; bytes: ArrayBuffer }
-  | { type: 'geom-failure'; id: number; fileName: string; message: string };
+  | { type: 'geom-complete'; id: number; fileName: string; resourceIndex: number; bytes: ArrayBuffer }
+  | { type: 'geom-failure'; id: number; fileName: string; resourceIndex: number; message: string };
 
 const fileInput = document.querySelector<HTMLInputElement>('#package-input');
 const status = document.querySelector<HTMLElement>('#import-status');
@@ -43,6 +43,7 @@ const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'modu
 const results: ResultItem[] = [];
 const sourceFiles = new Map<number, File>();
 let activeGeomPreview: GeomPreview | null = null;
+let requestedGeomResourceIndex: number | null = null;
 let nextId = 1;
 let selectedId: number | null = null;
 let processed = 0;
@@ -51,11 +52,13 @@ let queued = 0;
 worker.addEventListener('message', (event: MessageEvent<WorkerMessage>) => {
   const message = event.data;
   if (message.type === 'geom-failure') {
+    if (message.id !== selectedId || message.resourceIndex !== requestedGeomResourceIndex) return;
     previewStatus!.textContent = 'Não foi possível montar a prévia 3D: ' + message.message;
     previewStatus!.classList.add('is-error');
     return;
   }
   if (message.type === 'geom-complete') {
+    if (message.id !== selectedId || message.resourceIndex !== requestedGeomResourceIndex) return;
     try {
       activeGeomPreview?.destroy();
       const geometry = parseGeomResource(message.bytes);
@@ -230,6 +233,7 @@ function selectPackage(id: number): void {
   const item = results.find(entry => entry.id === id);
   if (!item) return;
   selectedId = id;
+  requestedGeomResourceIndex = null;
   activeGeomPreview?.destroy();
   activeGeomPreview = null;
   previewStatus!.classList.remove('is-error');
@@ -343,6 +347,7 @@ async function requestGeomPreview(packageId: number, resource: Resource): Promis
   }
   activeGeomPreview?.destroy();
   activeGeomPreview = null;
+  requestedGeomResourceIndex = resource.index;
   previewPanel!.replaceChildren();
   const loading = document.createElement('div');
   loading.className = 'preview-placeholder';
