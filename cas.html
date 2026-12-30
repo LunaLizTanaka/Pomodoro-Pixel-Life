@@ -15,7 +15,7 @@
   </header>
 
   <section class="hero">
-    <div><span class="eyebrow">CUSTOM CONTENT WORKSPACE</span><h1>The Sims 3 CAS Studio</h1><p>Examine arquivos de aparência do The Sims 3 no navegador. Esta primeira camada identifica recursos DBPF, CASP e GEOM, decodifica RefPack e extrai miniaturas PNG quando existem.</p></div>
+    <div><span class="eyebrow">CUSTOM CONTENT WORKSPACE</span><h1>The Sims 3 CAS Studio</h1><p>Examine arquivos de aparência do The Sims 3 no navegador. O leitor identifica CASP e GEOM, decodifica RefPack, extrai miniaturas e permite abrir a prévia 3D individual das malhas GEOM.</p></div>
     <span class="local-pill">Processamento local · sem upload</span>
   </section>
 
@@ -65,8 +65,8 @@
   </div>
 
   <section class="notice">
-    <strong>O que esta versão já faz:</strong> lê o contêiner DBPF v2, identifica CASP/GEOM/IMG, detecta pacotes de morph/slider e procura miniaturas PNG por assinatura real, inclusive em recursos comprimidos por RefPack.
-    <br/><strong>O que ainda falta para o CAS 3D:</strong> interpretar completamente CASP e GEOM, resolver as referências de texturas e adaptar as malhas e pesos ósseos ao corpo-base. Por isso, esta tela ainda é um inspetor de CC, não um CAS completo nem uma prévia 3D de roupas/cabelos.
+    <strong>O que esta versão já faz:</strong> lê o contêiner DBPF v2, identifica CASP/GEOM/IMG, decodifica RefPack, procura miniaturas e renderiza malhas GEOM individuais em 3D, com rotação e zoom por toque.
+    <br/><strong>O que ainda falta para o CAS completo:</strong> interpretar CASP para relacionar cada parte aos seus meshes, resolver texturas e recolorações, importar um corpo-base com rigging e encaixar cabelo/roupas/acessórios em uma mesma Sim. A prévia GEOM desta etapa mostra a malha isolada, ainda sem vestir a personagem.
     <br/><strong>Base técnica:</strong> <a href="https://github.com/czM000/Sims-3-Tools" target="_blank" rel="noreferrer">Sims-3-Tools (MIT)</a>, <a href="https://github.com/SmugTomato/blender-sims3-geom" target="_blank" rel="noreferrer">Blender Sims 3 GEOM Tools (GPL-3.0)</a> e documentação do <a href="https://modthesims.info/wiki.php?title=Sims_3%3ACTU_Guide" target="_blank" rel="noreferrer">CAS Texture Unitool</a>.
   </section>
   <footer class="footer">Sims 3 CAS Studio · Pomodoro Pixel Life · Conteúdo personalizado permanece no dispositivo.</footer>
