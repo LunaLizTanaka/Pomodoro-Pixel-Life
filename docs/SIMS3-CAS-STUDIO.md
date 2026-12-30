@@ -115,10 +115,11 @@ Criado:
 - `src/cas/geom.ts`: parser independente da estrutura RCOL/GEOM com validação de limites e leitura de posições, normais, primeiro UV, índices, hashes ósseos e dados de pesos/atribuições.
 - `src/cas/geom-preview.ts`: prévia Three.js individual da malha, com rotação e zoom por toque.
 - `tests/sims3-geom.test.ts`: fixtures sintéticas para malha, UVs, índices e truncamento.
-- Pipeline Actions compila o leitor TS3 em `public/cas-wasm/` antes do build do site.
+- Pipeline Actions compila e testa apenas o leitor TS3 em `public/cas-wasm/` antes do build do site; o conversor legado de objetos TS4 fica fora deste pipeline.
 
 Limites desta entrega:
 - A página importa arquivos `.package` individuais de até 50 MB; ZIP/Sims3Pack não estão habilitados nesta versão.
+- Os workflows CI e GitHub Pages compilam apenas o leitor Rust/WASM específico do CAS; não executam nem dependem do conversor antigo de móveis/CC do The Sims 4.
 - Mostra metadados e miniaturas PNG quando existirem. Pacotes sem thumbnail não são tratados como vazios.
 - Identifica recursos CASP e GEOM. Permite abrir prévia 3D individual de um recurso GEOM, mas ainda não aplica texturas nem faz skinning pelos pesos ósseos.
 - CASP ainda não é interpretado para associar cada parte às malhas GEOM e recolorações corretas.
