@@ -13,7 +13,7 @@ A ferramenta será hospedada junto do site do projeto. O processamento dos arqui
 - PR de desenvolvimento existente: #3
 - Site: https://lunaliztanaka.github.io/Pomodoro-Pixel-Life/
 - O workflow de GitHub Pages executado em 2026-12-29 concluiu build e deploy com sucesso (run 52621023003).
-- A branch já possui Vite, TypeScript, Three.js, Dexie/IndexedDB, um Web Worker de importação e um núcleo Rust/WebAssembly adaptado de sims-package2glb.
+- A branch já possui Vite, TypeScript, Three.js, Web Workers e um leitor Rust/WebAssembly independente para DBPF v2/RefPack do The Sims 3, baseado em Sims-3-Tools (MIT).
 - A biblioteca de CC existente foi criada principalmente para objetos/móveis e não constitui um CAS de personagens.
 
 ## Limites técnicos identificados — não confundir com suporte pronto
@@ -34,7 +34,7 @@ Adicionar uma entrada própria no Pomodoro Pixel Life, sem substituir nem quebra
 
 ### 2. Pipeline de leitura
 
-- Reutilizar o leitor de contêiner DBPF onde for compatível.
+- Usar o leitor DBPF v2/RefPack independente de `cas-wasm/`, adaptado de `czM000/Sims-3-Tools` (MIT). Não usar o conversor antigo de móveis/CC do The Sims 4 do Pomodoro nem `sims-package2glb` nesta área.
 - Implementar e testar descompressão RefPack do The Sims 3 com limites estritos de tamanho e memória.
 - Inventariar recursos por type/group/instance e identificar CASP, GEOM, IMG e recursos relacionados.
 - Resolver referências TGI entre CASP, malhas e texturas.
@@ -43,7 +43,7 @@ Adicionar uma entrada própria no Pomodoro Pixel Life, sem substituir nem quebra
 ### 3. Pipeline de geometria e materiais
 
 - Implementar parser de GEOM e testes com fixtures sintéticas e arquivos autorizados para teste.
-- Preservar UVs, normais, grupos de vértices, índices e submeshes.
+- Preservar posições, normais, primeiro canal UV, índices, hashes ósseos, atribuições e pesos.
 - Decodificar texturas suportadas e mapear materiais.
 - Identificar os dados de rigging/skin weights e a compatibilidade com o esqueleto-base.
 - Manter os dados extraídos na memória/IndexedDB local; liberar buffers temporários após cada conversão.
@@ -102,7 +102,7 @@ Adicionar uma entrada própria no Pomodoro Pixel Life, sem substituir nem quebra
 
 - Não incluir arquivos .package, meshes, texturas ou conteúdo extraído de The Sims no repositório.
 - Não enviar arquivos pessoais para serviços de conversão externos.
-- Preservar atribuição e licença do código adaptado de sims-package2glb (MIT); essa licença não concede direitos sobre conteúdo de terceiros.
+- Preservar a atribuição e licença MIT do leitor DBPF/RefPack adaptado de `czM000/Sims-3-Tools`; essa licença não concede direitos sobre conteúdo personalizado ou assets do jogo.
 - Respeitar as condições de uso dos criadores de CC; conversão para outro contexto não implica permissão de redistribuição.
 - Manter a simulação Pomodoro Pixel Life funcional mesmo se o módulo CAS falhar ao carregar.
 
@@ -110,23 +110,28 @@ Adicionar uma entrada própria no Pomodoro Pixel Life, sem substituir nem quebra
 
 Criado:
 - `cas.html`: página independente e responsiva, com acesso pelo botão CAS Studio no projeto principal.
-- `src/cas/main.ts`, `src/cas/worker.ts` e `src/cas/styles.css`: interface móvel, processamento em Web Worker, lista de recursos e miniaturas extraídas.
-- `cas-wasm/`: leitor DBPF v2 e decodificador RefPack para browser, adaptado de Sims-3-Tools (MIT), com testes unitários.
-- Pipeline Actions separado para testar e compilar o leitor TS3 em `public/cas-wasm/` antes de publicar GitHub Pages.
+- `src/cas/main.ts`, `src/cas/worker.ts` e `src/cas/styles.css`: interface móvel, processamento em Web Worker, inventário de recursos, miniaturas e acionamento da prévia 3D.
+- `cas-wasm/`: leitor DBPF v2/RefPack para navegador, adaptado de Sims-3-Tools (MIT), com extração limitada de recursos GEOM.
+- `src/cas/geom.ts`: parser independente da estrutura RCOL/GEOM com validação de limites e leitura de posições, normais, primeiro UV, índices, hashes ósseos e dados de pesos/atribuições.
+- `src/cas/geom-preview.ts`: prévia Three.js individual da malha, com rotação e zoom por toque.
+- `tests/sims3-geom.test.ts`: fixtures sintéticas para malha, UVs, índices e truncamento.
+- Pipeline Actions compila o leitor TS3 em `public/cas-wasm/` antes do build do site.
 
 Limites desta entrega:
 - A página importa arquivos `.package` individuais de até 50 MB; ZIP/Sims3Pack não estão habilitados nesta versão.
 - Mostra metadados e miniaturas PNG quando existirem. Pacotes sem thumbnail não são tratados como vazios.
-- Identifica recursos CASP e GEOM, mas ainda não interpreta os campos internos do CASP nem renderiza malhas GEOM.
-- Não existe ainda personagem-base com roupas/cabelos vestíveis, seleção de categorias CAS ou preview 3D de peça.
-- Build e testes CI após estes commits ainda precisam ser confirmados.
+- Identifica recursos CASP e GEOM. Permite abrir prévia 3D individual de um recurso GEOM, mas ainda não aplica texturas nem faz skinning pelos pesos ósseos.
+- CASP ainda não é interpretado para associar cada parte às malhas GEOM e recolorações corretas.
+- Não existe ainda Sim-base com roupa/cabelo vestíveis nem seleção de categorias CAS. A malha aparece isolada, não vestida em personagem.
+- ZIP e Sims3Pack ainda não são aceitos; a primeira etapa importa `.package` individuais de até 50 MB.
+- Build, testes CI e validação visual real em Android/ChromeOS após estes commits ainda precisam ser confirmados.
 
 ## Próxima implementação técnica
 
-1. Adicionar fixtures TS3 reais e sintéticas autorizadas para validar index/RefPack no browser.
-2. Implementar parser CASP e resolver seus TGI de GEOM/texturas.
-3. Portar a leitura GEOM usando como referência documentada o Blender Sims 3 GEOM Tools, preservando posição, normais, UVs, vertex IDs, quatro pesos/índices ósseos e morph data.
-4. Renderizar primeira malha CAS extraída em Three.js, antes de tentar vestir uma Sim.
-5. Depois integrar um rig/base compatível e trocar uma peça por categoria.
+1. Adicionar fixtures de pacotes TS3 reais de teste, com permissão, para validar o leitor e o parser em navegador.
+2. Implementar CASP e resolver as referências TGI para GEOM e texturas.
+3. Decodificar texturas DDS suportadas e associá-las aos materiais da malha.
+4. Resolver o rig adulto e os hashes ósseos; aplicar skinning com os quatro pesos/índices por vértice e avaliar morphs.
+5. Montar um avatar-base licenciado e então testar cabelo/roupa como a primeira peça vestível.
 
-Não chamar o módulo de CAS completo antes da prévia 3D de CASP/GEOM e do encaixe de uma peça em uma personagem terem sido validados.
+Não chamar o módulo de CAS completo antes de CASP, texturas, rigging e pelo menos uma peça vestível terem sido validados numa Sim-base.
