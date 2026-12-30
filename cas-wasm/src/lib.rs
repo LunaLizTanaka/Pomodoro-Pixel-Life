@@ -272,6 +272,10 @@ fn type_name(id: u32) -> &'static str {
     match id {
         CASP => "CASP — peça de CAS",
         GEOM => "GEOM — malha de CAS",
+        0x0166_1233 => "MODL — modelo de objeto",
+        0x01d1_0f34 => "MLOD — malha de objeto",
+        0x319e_4f1d => "OBJD — definição de objeto",
+        0x02dc_343f => "OBJK — chave de objeto",
         0x00b2_d882 => "_IMG — textura DDS",
         0x8ffb_80f6 => "_ADS — textura DDS",
         0x2e75_c764 => "ICON — miniatura pequena",
@@ -294,8 +298,9 @@ fn package_summary(entries: &[Entry]) -> PackageSummary {
     let geom_count = entries.iter().filter(|e| e.resource_type == GEOM).count();
     let image_count = entries.iter().filter(|e| matches!(e.resource_type, 0x00b2_d882 | 0x8ffb_80f6)).count();
     let refpack_count = entries.iter().filter(|e| e.compressed).count();
+    // VPXY is common in ordinary object packages; by itself it is not a slider signal.
     let looks_like_slider = cas_part_count == 0
-        && entries.iter().any(|e| matches!(e.resource_type, BOND | FACE | FBLN | VPXY));
+        && entries.iter().any(|e| matches!(e.resource_type, BOND | FACE | FBLN));
     let game_hint = if refpack_count > 0 || cas_part_count > 0 || geom_count > 0 {
         "Provável The Sims 3 (DBPF v2)"
     } else {
@@ -429,5 +434,19 @@ mod tests {
     #[test]
     fn refuses_refpack_output_above_preview_limit() {
         assert_eq!(refpack_decompress(&[0x10, 0xfb, 0, 0, 1, 0xff], MAX_PREVIEW_RESOURCE + 1, MAX_PREVIEW_RESOURCE).unwrap_err(), "preview_resource_limit");
+    }
+
+    #[test]
+    fn vpxy_alone_does_not_mark_an_object_package_as_slider() {
+        let package = single_resource_package(VPXY, &[1, 2, 3, 4], false);
+        let entries = parse_package(&package).expect("valid package");
+        assert!(!package_summary(&entries).looks_like_slider);
+    }
+
+    #[test]
+    fn bond_resource_can_mark_a_package_as_slider_without_casp() {
+        let package = single_resource_package(BOND, &[1, 2, 3, 4], false);
+        let entries = parse_package(&package).expect("valid package");
+        assert!(package_summary(&entries).looks_like_slider);
     }
 }
