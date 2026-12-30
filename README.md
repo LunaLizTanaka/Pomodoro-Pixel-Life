@@ -21,6 +21,7 @@ Na raiz do projeto, execute `npm install` e depois `npm run dev`.
 - [Biblioteca e licenças de assets](docs/ASSET-LIBRARY.md)
 - [The Sims 3 CAS Studio — arquitetura e roadmap](docs/SIMS3-CAS-STUDIO.md)
 - [Abrir Sims 3 CAS Studio](./cas.html)
+- [Pasta local para pacotes de teste](cas-tests/README.md)
 
 ## Funcionalidades deste protótipo
 
