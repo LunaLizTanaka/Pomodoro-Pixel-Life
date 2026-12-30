@@ -23,13 +23,14 @@ const activeMeta = document.querySelector<HTMLElement>('#active-meta');
 const previewPanel = document.querySelector<HTMLElement>('#preview-panel');
 const previewStatus = document.querySelector<HTMLElement>('#preview-status');
 const progress = document.querySelector<HTMLElement>('#import-progress');
+const progressLabel = document.querySelector<HTMLElement>('#progress-label');
 const resourceFilter = document.querySelector<HTMLSelectElement>('#resource-filter');
 const searchInput = document.querySelector<HTMLInputElement>('#resource-search');
 const emptyState = document.querySelector<HTMLElement>('#empty-state');
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 if (!fileInput || !status || !packagesList || !resourceList || !activeTitle ||
-    !activeMeta || !previewPanel || !previewStatus || !progress ||
+    !activeMeta || !previewPanel || !previewStatus || !progress || !progressLabel ||
     !resourceFilter || !searchInput || !emptyState) {
   throw new Error('A interface do Sims 3 CAS Studio está incompleta.');
 }
@@ -112,7 +113,7 @@ function finishOne(): void {
 function updateProgress(): void {
   const pct = queued > 0 ? Math.round((processed / queued) * 100) : 0;
   const bar = progress.querySelector<HTMLElement>('.progress-fill');
-  const label = progress.querySelector<HTMLElement>('.progress-label');
+  const label = progressLabel;
   if (bar) bar.style.width = pct + '%';
   if (label) label.textContent = processed + ' de ' + queued + ' pacotes';
 }
@@ -180,6 +181,7 @@ function renderPackage(item: ResultItem): void {
   body.append(title, hint, chips, button);
   card.append(thumb, body);
   packagesList?.append(card);
+  emptyState!.hidden = true;
 }
 function chip(value: string): HTMLElement {
   const element = document.createElement('span');
