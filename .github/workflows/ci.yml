@@ -28,12 +28,5 @@ jobs:
       - name: Build The Sims 3 CAS reader for browser
         working-directory: cas-wasm
         run: wasm-pack build --release --target web --no-opt --out-dir ../public/cas-wasm --out-name sims3_cas
-      # The following legacy package-converter job belongs to the existing TS4 furniture prototype.
-      # The Sims 3 CAS Studio does not import or call this converter.
-      - name: Test legacy Sims CC converter core
-        run: cargo test --manifest-path wasm-converter/Cargo.toml -- --nocapture
-      - name: Build legacy Sims CC converter for existing furniture prototype
-        working-directory: wasm-converter
-        run: wasm-pack build --release --target web --no-opt --out-dir ../public/wasm --out-name sims_converter
       - run: npm install --no-audit --no-fund
       - run: npm run build
