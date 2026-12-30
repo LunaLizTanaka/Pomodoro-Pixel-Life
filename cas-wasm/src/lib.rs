@@ -10,6 +10,7 @@ const HEADER_SIZE: usize = 96;
 const MAX_RESOURCE_COUNT: usize = 200_000;
 const MAX_INDEX_SIZE: usize = 32 * 1024 * 1024;
 const MAX_PREVIEW_RESOURCE: usize = 2_000_000;
+const MAX_GEOM_RESOURCE: usize = 16 * 1024 * 1024;
 const CASP: u32 = 0x034A_EECB;
 const GEOM: u32 = 0x015A_1849;
 const BOND: u32 = 0x0355_E0A6;
@@ -148,8 +149,8 @@ fn parse_package(data: &[u8]) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
-fn refpack_decompress(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>, String> {
-    if compressed.len() < 2 || expected_size > MAX_PREVIEW_RESOURCE {
+fn refpack_decompress(compressed: &[u8], expected_size: usize, max_size: usize) -> Result<Vec<u8>, String> {
+    if compressed.len() < 2 || expected_size > max_size {
         return Err("preview_resource_limit".into());
     }
     let flags = compressed[0];
@@ -179,7 +180,7 @@ fn refpack_decompress(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>
             pos = end;
             let distance = (((command & 0x60) as usize) << 3) + second as usize + 1;
             let copy_count = (((command >> 2) & 0x07) + 3) as usize;
-            copy_back(&mut output, distance, copy_count)?;
+            copy_back(&mut output, distance, copy_count, max_size)?;
         } else if command & 0x40 == 0 {
             let second = *compressed.get(pos).ok_or("truncated_refpack_command")?;
             let third = *compressed.get(pos + 1).ok_or("truncated_refpack_command")?;
@@ -221,8 +222,8 @@ fn refpack_decompress(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>
         if output.len() >= expected_size {
             break;
         }
-        if output.len() > expected_size {
-            return Err("refpack_output_overflow".into());
+        if output.len() > max_size {
+            return Err("refpack_output_limit".into());
         }
     }
     if output.len() < expected_size {
@@ -232,7 +233,7 @@ fn refpack_decompress(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>
     Ok(output)
 }
 
-fn copy_back(output: &mut Vec<u8>, distance: usize, count: usize) -> Result<(), String> {
+fn copy_back(output: &mut Vec<u8>, distance: usize, count: usize, max_size: usize) -> Result<(), String> {
     if distance == 0 || distance > output.len() {
         return Err("bad_refpack_back_reference".into());
     }
@@ -241,24 +242,28 @@ fn copy_back(output: &mut Vec<u8>, distance: usize, count: usize) -> Result<(), 
         let byte = *output.get(source).ok_or("bad_refpack_back_reference")?;
         output.push(byte);
         source += 1;
-        if output.len() > MAX_PREVIEW_RESOURCE {
-            return Err("preview_resource_limit".into());
+        if output.len() > max_size {
+            return Err("resource_output_limit".into());
         }
     }
     Ok(())
 }
 
-fn extract(data: &[u8], entry: &Entry) -> Result<Vec<u8>, String> {
+fn extract_with_limit(data: &[u8], entry: &Entry, max_size: usize) -> Result<Vec<u8>, String> {
     let end = entry.offset.checked_add(entry.file_size).ok_or("bad_resource_range")?;
     let raw = data.get(entry.offset..end).ok_or("bad_resource_range")?;
+    if entry.mem_size > max_size || raw.len() > max_size {
+        return Err("resource_output_limit".into());
+    }
     if entry.compressed {
-        refpack_decompress(raw, entry.mem_size)
+        refpack_decompress(raw, entry.mem_size, max_size)
     } else {
-        if raw.len() > MAX_PREVIEW_RESOURCE {
-            return Err("preview_resource_limit".into());
-        }
         Ok(raw.to_vec())
     }
+}
+
+fn extract(data: &[u8], entry: &Entry) -> Result<Vec<u8>, String> {
+    extract_with_limit(data, entry, MAX_PREVIEW_RESOURCE)
 }
 
 fn type_name(id: u32) -> &'static str {
@@ -277,8 +282,6 @@ fn type_name(id: u32) -> &'static str {
         VPXY => "VPXY — proxy visual",
         0x0355_5ba8 => "TONE — cor de cabelo",
         0x0354_796a => "TONE — tom de pele",
-        0x0358_b08a => "FACE — blend facial",
-        0x0355_e0a6 => "BOND — delta de osso",
         0x2205_57da => "STBL — tabela de textos",
         _ => "Recurso não classificado",
     }
@@ -348,6 +351,18 @@ pub fn find_preview_image(input: &[u8]) -> Result<Vec<u8>, JsValue> {
     find_preview(input, &entries).map_err(|e| JsValue::from_str(&e))
 }
 
+/// Extract one GEOM resource from a TS3 package for the browser-side mesh reader.
+/// The resource is returned as raw GEOM/RCOL bytes, never as a redistributed asset.
+#[wasm_bindgen]
+pub fn extract_geom_resource(input: &[u8], resource_index: u32) -> Result<Vec<u8>, JsValue> {
+    let entries = parse_package(input).map_err(|e| JsValue::from_str(&e))?;
+    let entry = entries.get(resource_index as usize).ok_or_else(|| JsValue::from_str("resource_index_out_of_range"))?;
+    if entry.resource_type != GEOM {
+        return Err(JsValue::from_str("selected_resource_is_not_geom"));
+    }
+    extract_with_limit(input, entry, MAX_GEOM_RESOURCE).map_err(|e| JsValue::from_str(&e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,11 +415,11 @@ mod tests {
         let mut compressed = vec![0x10, 0xfb, 0, 0, 10, 0xe0];
         compressed.extend_from_slice(b"HELL");
         compressed.extend_from_slice(&[0x09, 0x04, b'O']);
-        assert_eq!(refpack_decompress(&compressed, 10).unwrap(), b"HELLOHELLO");
+        assert_eq!(refpack_decompress(&compressed, 10, MAX_PREVIEW_RESOURCE).unwrap(), b"HELLOHELLO");
     }
 
     #[test]
     fn refuses_refpack_output_above_preview_limit() {
-        assert_eq!(refpack_decompress(&[0x10, 0xfb, 0, 0, 1, 0xff], MAX_PREVIEW_RESOURCE + 1).unwrap_err(), "preview_resource_limit");
+        assert_eq!(refpack_decompress(&[0x10, 0xfb, 0, 0, 1, 0xff], MAX_PREVIEW_RESOURCE + 1, MAX_PREVIEW_RESOURCE).unwrap_err(), "preview_resource_limit");
     }
 }
