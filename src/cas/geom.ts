@@ -188,15 +188,14 @@ export function parseGeomResource(buffer: ArrayBuffer): ParsedGeom {
   if (facePointCount < 3 || facePointCount > 1_500_000 || facePointCount % 3 !== 0) {
     throw new Error('Índice de faces GEOM inválido.');
   }
-  const rawIndices = new Array<number>(facePointCount);
+  const indices = vertexCount > 65535 ? new Uint32Array(facePointCount) : new Uint16Array(facePointCount);
   for (let i = 0; i < facePointCount; i += 1) {
     const index = reader.i16();
     if (index < 0 || index >= vertexCount) {
       throw new Error('O GEOM contém um índice de vértice fora dos limites.');
     }
-    rawIndices[i] = index;
+    indices[i] = index;
   }
-  const indices = vertexCount > 65535 ? new Uint32Array(rawIndices) : new Uint16Array(rawIndices);
 
   // Skin controller, bone hashes and trailing TGI keys. They are retained as
   // metadata now; the later CAS stage will resolve them against the base rig.
