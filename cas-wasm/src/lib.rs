@@ -191,7 +191,7 @@ fn refpack_decompress(compressed: &[u8], expected_size: usize, max_size: usize) 
             pos = end;
             let distance = (((second & 0x3f) as usize) << 8) + third as usize + 1;
             let copy_count = ((command & 0x3f) + 4) as usize;
-            copy_back(&mut output, distance, copy_count)?;
+            copy_back(&mut output, distance, copy_count, max_size)?;
         } else if command & 0x20 == 0 {
             let second = *compressed.get(pos).ok_or("truncated_refpack_command")?;
             let third = *compressed.get(pos + 1).ok_or("truncated_refpack_command")?;
@@ -204,7 +204,7 @@ fn refpack_decompress(compressed: &[u8], expected_size: usize, max_size: usize) 
             let distance = (((command & 0x10) as usize) << 12)
                 + ((second as usize) << 8) + third as usize + 1;
             let copy_count = (((command & 0x0c) as usize) << 6) + fourth as usize + 5;
-            copy_back(&mut output, distance, copy_count)?;
+            copy_back(&mut output, distance, copy_count, max_size)?;
         } else {
             let raw_length = (((command & 0x1f) as usize) + 1) << 2;
             if raw_length <= 0x70 {
