@@ -136,3 +136,12 @@ Limites desta entrega:
 5. Montar um avatar-base licenciado e então testar cabelo/roupa como a primeira peça vestível.
 
 Não chamar o módulo de CAS completo antes de CASP, texturas, rigging e pelo menos uma peça vestível terem sido validados numa Sim-base.
+
+## Pasta local para arquivos de teste
+
+Foi criada a pasta `cas-tests/packages/` para os arquivos que a usuária deseja testar. Coloque ali cópias dos `.package` que pretende examinar.
+
+- A documentação da pasta está em [cas-tests/README.md](../cas-tests/README.md) e [cas-tests/packages/README.md](../cas-tests/packages/README.md).
+- O `.gitignore` exclui o conteúdo de `cas-tests/packages/` dos commits, preservando somente o README. Assim, arquivos de CC, meshes e texturas pessoais não são enviados ao GitHub por engano.
+- O CAS Studio ainda não lê essa pasta automaticamente. Com uma cópia local do repositório, selecione os arquivos no botão de importação; no site hospedado, selecione os arquivos diretamente no dispositivo.
+- Na versão atual, importe `.package` individual de até 50 MB. ZIP e Sims3Pack ainda não são aceitos.
