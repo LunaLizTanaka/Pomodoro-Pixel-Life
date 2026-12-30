@@ -106,6 +106,27 @@ Adicionar uma entrada própria no Pomodoro Pixel Life, sem substituir nem quebra
 - Respeitar as condições de uso dos criadores de CC; conversão para outro contexto não implica permissão de redistribuição.
 - Manter a simulação Pomodoro Pixel Life funcional mesmo se o módulo CAS falhar ao carregar.
 
-## Primeira entrega verificável
+## Implementação na branch em 2026-12-30
 
-A primeira entrega do CAS Studio deve ser um inventariador TS3 e uma prévia de recurso individual suportado. Não chamar isso de CAS completo até que CASP/GEOM, texturas e rigging estejam implementados e testados.
+Criado:
+- `cas.html`: página independente e responsiva, com acesso pelo botão CAS Studio no projeto principal.
+- `src/cas/main.ts`, `src/cas/worker.ts` e `src/cas/styles.css`: interface móvel, processamento em Web Worker, lista de recursos e miniaturas extraídas.
+- `cas-wasm/`: leitor DBPF v2 e decodificador RefPack para browser, adaptado de Sims-3-Tools (MIT), com testes unitários.
+- Pipeline Actions separado para testar e compilar o leitor TS3 em `public/cas-wasm/` antes de publicar GitHub Pages.
+
+Limites desta entrega:
+- A página importa arquivos `.package` individuais de até 50 MB; ZIP/Sims3Pack não estão habilitados nesta versão.
+- Mostra metadados e miniaturas PNG quando existirem. Pacotes sem thumbnail não são tratados como vazios.
+- Identifica recursos CASP e GEOM, mas ainda não interpreta os campos internos do CASP nem renderiza malhas GEOM.
+- Não existe ainda personagem-base com roupas/cabelos vestíveis, seleção de categorias CAS ou preview 3D de peça.
+- Build e testes CI após estes commits ainda precisam ser confirmados.
+
+## Próxima implementação técnica
+
+1. Adicionar fixtures TS3 reais e sintéticas autorizadas para validar index/RefPack no browser.
+2. Implementar parser CASP e resolver seus TGI de GEOM/texturas.
+3. Portar a leitura GEOM usando como referência documentada o Blender Sims 3 GEOM Tools, preservando posição, normais, UVs, vertex IDs, quatro pesos/índices ósseos e morph data.
+4. Renderizar primeira malha CAS extraída em Three.js, antes de tentar vestir uma Sim.
+5. Depois integrar um rig/base compatível e trocar uma peça por categoria.
+
+Não chamar o módulo de CAS completo antes da prévia 3D de CASP/GEOM e do encaixe de uma peça em uma personagem terem sido validados.
