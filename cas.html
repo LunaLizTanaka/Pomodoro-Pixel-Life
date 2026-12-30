@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#f7f2f4"/>
+<meta name="description" content="Sims 3 CAS Studio — ferramenta local para examinar conteúdo personalizado do The Sims 3."/>
+<title>The Sims 3 CAS Studio · Pomodoro Pixel Life</title>
+</head>
+<body>
+<main class="cas-shell">
+  <header class="cas-topbar">
+    <div class="cas-brand"><span class="brand-mark">✦</span><div><strong>Pomodoro Pixel Life</strong><small>THE SIMS 3 · CAS STUDIO</small></div></div>
+    <a class="back-link" href="./index.html">← Voltar ao projeto</a>
+  </header>
+
+  <section class="hero">
+    <div><span class="eyebrow">CUSTOM CONTENT WORKSPACE</span><h1>The Sims 3 CAS Studio</h1><p>Examine arquivos de aparência do The Sims 3 no navegador. Esta primeira camada identifica recursos DBPF, CASP e GEOM, decodifica RefPack e extrai miniaturas PNG quando existem.</p></div>
+    <span class="local-pill">Processamento local · sem upload</span>
+  </section>
+
+  <div class="layout">
+    <section class="panel">
+      <header class="panel-head"><span class="eyebrow">01 · IMPORTAÇÃO</span><h2>Arquivos .package</h2></header>
+      <div class="import-zone">
+        <label class="upload-button" for="package-input">＋ Selecionar pacotes do The Sims 3
+          <input id="package-input" type="file" accept=".package,application/octet-stream" multiple/>
+        </label>
+        <p class="helper">Selecione um ou vários arquivos .package. Limite atual: 50 MB por arquivo. ZIP e Sims3Pack ainda não estão habilitados nesta etapa.</p>
+        <p id="import-status" class="import-status" role="status" aria-live="polite">Nenhum arquivo selecionado.</p>
+        <div id="import-progress" class="progress" hidden><div class="progress-fill"></div></div>
+        <small class="progress-label" id="progress-label"></small>
+      </div>
+      <div id="packages-list" class="packages-list"></div>
+      <div id="empty-state" class="empty-state">Seus pacotes importados aparecerão aqui. Os arquivos são lidos na memória do navegador e não são enviados para o GitHub ou para um servidor.</div>
+    </section>
+
+    <div class="side-stack">
+      <section class="panel">
+        <header class="panel-head"><span class="eyebrow">02 · EXAME DO PACOTE</span><h2>Conteúdo selecionado</h2></header>
+        <div class="selected-panel">
+          <h2 id="active-title">Nenhum pacote selecionado</h2>
+          <div id="active-meta" class="selected-meta">Importe um .package para começar.</div>
+          <div id="preview-panel" class="preview-panel"><div class="preview-placeholder">A miniatura embutida, quando houver, será exibida aqui.</div></div>
+          <p id="preview-status" class="preview-status">Aguardando um pacote.</p>
+          <div id="active-stats" class="stats"></div>
+          <div id="cas-detection" class="detection">Aguardando identificação de recursos CASP / GEOM.</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <header class="panel-head"><span class="eyebrow">03 · RECURSOS</span><h2>Inventário DBPF</h2></header>
+        <div class="resource-tools">
+          <input id="resource-search" type="search" placeholder="Buscar tipo, instance ou grupo…"/>
+          <select id="resource-filter" aria-label="Filtrar recursos">
+            <option value="all">Todos os recursos</option>
+            <option value="casp">CASP</option>
+            <option value="geom">GEOM</option>
+            <option value="image">Imagens / texturas</option>
+          </select>
+        </div>
+        <div id="resource-list" class="resource-list"><p class="empty-note">O inventário será exibido depois da importação.</p></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="notice">
+    <strong>O que esta versão já faz:</strong> lê o contêiner DBPF v2, identifica CASP/GEOM/IMG, detecta pacotes de morph/slider e procura miniaturas PNG por assinatura real, inclusive em recursos comprimidos por RefPack.
+    <br/><strong>O que ainda falta para o CAS 3D:</strong> interpretar completamente CASP e GEOM, resolver as referências de texturas e adaptar as malhas e pesos ósseos ao corpo-base. Por isso, esta tela ainda é um inspetor de CC, não um CAS completo nem uma prévia 3D de roupas/cabelos.
+    <br/><strong>Base técnica:</strong> <a href="https://github.com/czM000/Sims-3-Tools" target="_blank" rel="noreferrer">Sims-3-Tools (MIT)</a>, <a href="https://github.com/SmugTomato/blender-sims3-geom" target="_blank" rel="noreferrer">Blender Sims 3 GEOM Tools (GPL-3.0)</a> e documentação do <a href="https://modthesims.info/wiki.php?title=Sims_3%3ACTU_Guide" target="_blank" rel="noreferrer">CAS Texture Unitool</a>.
+  </section>
+  <footer class="footer">Sims 3 CAS Studio · Pomodoro Pixel Life · Conteúdo personalizado permanece no dispositivo.</footer>
+</main>
+<script type="module" src="/src/cas/main.ts"></script>
+</body>
+</html>
