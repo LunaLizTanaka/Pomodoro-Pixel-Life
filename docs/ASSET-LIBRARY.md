@@ -1,5 +1,7 @@
 # Biblioteca de móveis 3D
 
+> Este documento acompanha principalmente a biblioteca de móveis/CC do The Sims 4 usada pelo simulador. A coleção pública de conteúdo do The Sims 3 possui estrutura e política próprias em [cas-library/](../cas-library/README.md) e [docs/SIMS3-CC-PUBLIC-LIBRARY.md](./SIMS3-CC-PUBLIC-LIBRARY.md).
+
 ## Direção aprovada
 
 A prioridade é usar os arquivos de CC do The Sims 4 enviados e escolhidos pela usuária, preservando a aparência real dos móveis e objetos. Não substituir esses CC por pacotes genéricos, packs low-poly aleatórios ou alternativas que a usuária não escolheu.

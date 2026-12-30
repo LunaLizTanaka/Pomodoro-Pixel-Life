@@ -19,7 +19,7 @@ Coloque nesta pasta cópias dos arquivos `.package` que deseja testar no CAS Stu
 
 ## Importante: estes arquivos ficam somente no seu dispositivo
 
-O conteúdo desta pasta é ignorado pelo Git. Os seus pacotes não devem ser commitados nem publicados no repositório. O GitHub manterá apenas este README de instruções.
+O conteúdo desta pasta é ignorado pelo Git. Não use esta pasta para publicar conteúdo. Para arquivos de CC cuja licença permita redistribuição, use a biblioteca pública em [cas-library/packages/](../../cas-library/packages/README.md).
 
 A página hospedada não consegue abrir automaticamente uma pasta do repositório ou do seu dispositivo. Por segurança do navegador, selecione os arquivos manualmente pelo botão de importação. Se estiver usando o site hospedado no celular, escolha os pacotes no armazenamento local do aparelho.
 

@@ -1,0 +1,29 @@
+{
+  "id": "creator-name-item-slug",
+  "name": "Nome do conteúdo",
+  "game": "The Sims 3",
+  "category": "objects",
+  "creator": {
+    "name": "Nome do criador",
+    "url": ""
+  },
+  "source_url": "",
+  "version": "",
+  "license": {
+    "name": "unknown",
+    "url": ""
+  },
+  "redistribution": {
+    "status": "unknown",
+    "evidence_url": "",
+    "notes": ""
+  },
+  "hosting": {
+    "mode": "external-reference",
+    "repository_paths": [],
+    "download_url": ""
+  },
+  "files": [],
+  "dependencies": [],
+  "notes": ""
+}

@@ -100,7 +100,7 @@ Adicionar uma entrada própria no Pomodoro Pixel Life, sem substituir nem quebra
 
 ## Regras de segurança, privacidade e licenças
 
-- Não incluir arquivos .package, meshes, texturas ou conteúdo extraído de The Sims no repositório.
+- Não incluir arquivos .package, meshes, texturas ou conteúdo extraído de The Sims na biblioteca pública sem permissão de redistribuição verificável. A pasta cas-library/ é a exceção controlada para CC autorizado; arquivos pessoais de teste continuam em cas-tests/packages/, que permanece ignorada pelo Git.
 - Não enviar arquivos pessoais para serviços de conversão externos.
 - Preservar a atribuição e licença MIT do leitor DBPF/RefPack adaptado de `czM000/Sims-3-Tools`; essa licença não concede direitos sobre conteúdo personalizado ou assets do jogo.
 - Respeitar as condições de uso dos criadores de CC; conversão para outro contexto não implica permissão de redistribuição.
@@ -153,6 +153,16 @@ Todas as entradas comprimidas produziram o tamanho descomprimido declarado no í
 Os dois pacotes contêm recursos de objeto, não peças de CAS: MODL, VPXY, OBJK e OBJD; o Wild Forest também contém MLOD. Nenhum contém CASP ou GEOM, então eles validam a leitura do contêiner e a descompressão, mas **não servem como fixtures para testar roupa/cabelo ou a prévia de malha de CAS**. Os tipos MODL, MLOD, OBJD e OBJK foram adicionados ao inventário com nomes legíveis.
 
 O teste também revelou uma classificação incorreta: a presença de VPXY sozinha fazia um pacote de objeto parecer um slider. A heurística foi corrigida para não usar VPXY como sinal suficiente, e foram adicionados testes unitários para VPXY isolado e BOND.
+
+## Biblioteca pública de CC
+
+A coleção pública foi separada da área local de testes em cas-library/. Ela possui um índice JSON, metadados por item e pastas para cabelos, roupas, acessórios, objetos, móveis, sliders, mods de gameplay e substituições padrão. Um arquivo .package só pode ser hospedado no repositório quando a autorização/licença do criador permitir redistribuição. Quando isso não estiver claro, a biblioteca registra apenas a referência para a página original de download, sem copiar o binário.
+
+- Estrutura e instruções: [cas-library/README.md](../cas-library/README.md).
+- Política de publicação e campos do catálogo: [docs/SIMS3-CC-PUBLIC-LIBRARY.md](./SIMS3-CC-PUBLIC-LIBRARY.md).
+- cas-tests/packages/ continua sendo exclusivamente uma pasta local de teste e não é sincronizada com a biblioteca pública.
+
+**Estado desta etapa:** estrutura e catálogo inicial criados; nenhum pacote binário foi publicado ainda. Os dois pacotes analisados anteriormente são objetos de Build/Buy (não peças CAS) e só poderão ser hospedados após confirmação das condições de redistribuição do autor.
 
 ## Pasta local para arquivos de teste
 

@@ -20,6 +20,8 @@ Na raiz do projeto, execute `npm install` e depois `npm run dev`.
 - [Estado atual, decisões e roadmap](docs/PROJECT-STATUS-AND-ROADMAP.md)
 - [Biblioteca e licenças de assets](docs/ASSET-LIBRARY.md)
 - [The Sims 3 CAS Studio — arquitetura e roadmap](docs/SIMS3-CAS-STUDIO.md)
+- [Biblioteca pública de CC do The Sims 3](cas-library/README.md)
+- [Política e catálogo público de CC](docs/SIMS3-CC-PUBLIC-LIBRARY.md)
 - [Abrir Sims 3 CAS Studio](./cas.html)
 - [Pasta local para pacotes de teste](cas-tests/README.md)
 
