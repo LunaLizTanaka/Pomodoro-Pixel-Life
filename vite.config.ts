@@ -6,5 +6,8 @@ export default defineConfig({
   base: process.env.GITHUB_ACTIONS ? '/Pomodoro-Pixel-Life/' : '/',
   server: { host: '0.0.0.0' },
   preview: { host: '0.0.0.0' },
-  build: { target: 'es2022' }
+  build: {
+    target: 'es2022',
+    rollupOptions: { input: { main: 'index.html', cas: 'cas.html' } }
+  }
 });
