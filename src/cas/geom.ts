@@ -144,8 +144,9 @@ export function parseGeomResource(buffer: ArrayBuffer): ParsedGeom {
   const assignments = hasAssignments ? new Uint8Array(vertexCount * 4) : null;
   const weights = hasWeights ? new Float32Array(vertexCount * 4) : null;
 
+  const firstUvDescriptor = dataTypes.indexOf(3);
   for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-    for (const dataType of dataTypes) {
+    for (const [descriptorIndex, dataType] of dataTypes.entries()) {
       if (dataType === 1) {
         const offset = vertex * 3;
         positions[offset] = reader.f32();
@@ -160,7 +161,7 @@ export function parseGeomResource(buffer: ArrayBuffer): ParsedGeom {
         const offset = vertex * 2;
         const u = reader.f32();
         const v = reader.f32();
-        if (uvs && offset < uvs.length) {
+        if (descriptorIndex === firstUvDescriptor && uvs && offset < uvs.length) {
           uvs[offset] = u;
           uvs[offset + 1] = 1 - v;
         }
