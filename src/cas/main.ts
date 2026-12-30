@@ -1,4 +1,6 @@
 import './styles.css';
+import { parseGeomResource } from './geom';
+import { GeomPreview } from './geom-preview';
 
 type Resource = {
   index: number; typeId: number; typeHex: string; typeName: string;
@@ -12,7 +14,9 @@ type Summary = {
 type ResultItem = { id: number; fileName: string; summary: Summary; preview: string | null };
 type WorkerMessage =
   | { type: 'complete'; id: number; fileName: string; summary: Summary; preview: ArrayBuffer | null }
-  | { type: 'failure'; id: number; fileName: string; message: string };
+  | { type: 'failure'; id: number; fileName: string; message: string }
+  | { type: 'geom-complete'; id: number; fileName: string; bytes: ArrayBuffer }
+  | { type: 'geom-failure'; id: number; fileName: string; message: string };
 
 const fileInput = document.querySelector<HTMLInputElement>('#package-input');
 const status = document.querySelector<HTMLElement>('#import-status');
@@ -37,6 +41,8 @@ if (!fileInput || !status || !packagesList || !resourceList || !activeTitle ||
 
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 const results: ResultItem[] = [];
+const sourceFiles = new Map<number, File>();
+let activeGeomPreview: GeomPreview | null = null;
 let nextId = 1;
 let selectedId: number | null = null;
 let processed = 0;
@@ -44,6 +50,36 @@ let queued = 0;
 
 worker.addEventListener('message', (event: MessageEvent<WorkerMessage>) => {
   const message = event.data;
+  if (message.type === 'geom-failure') {
+    previewStatus!.textContent = 'Não foi possível montar a prévia 3D: ' + message.message;
+    previewStatus!.classList.add('is-error');
+    return;
+  }
+  if (message.type === 'geom-complete') {
+    try {
+      activeGeomPreview?.destroy();
+      const geometry = parseGeomResource(message.bytes);
+      previewPanel!.replaceChildren();
+      const canvas = document.createElement('canvas');
+      canvas.className = 'geom-preview-canvas';
+      canvas.setAttribute('aria-label', 'Prévia 3D da malha GEOM');
+      previewPanel!.append(canvas);
+      activeGeomPreview = new GeomPreview(canvas, geometry);
+      previewStatus!.classList.remove('is-error');
+      previewStatus!.textContent = 'Prévia GEOM: ' + geometry.vertexCount.toLocaleString('pt-BR') +
+        ' vértices · ' + geometry.triangleCount.toLocaleString('pt-BR') + ' triângulos · ' +
+        geometry.boneHashes.length + ' hashes de osso. Arraste para girar e use pinça para zoom.';
+    } catch (error) {
+      previewPanel!.replaceChildren();
+      const placeholder = document.createElement('div');
+      placeholder.className = 'preview-placeholder';
+      placeholder.textContent = error instanceof Error ? error.message : 'Não foi possível interpretar a malha GEOM.';
+      previewPanel!.append(placeholder);
+      previewStatus!.textContent = 'Falha ao interpretar GEOM.';
+      previewStatus!.classList.add('is-error');
+    }
+    return;
+  }
   if (message.type === 'failure') {
     addError(message.fileName, message.message);
     finishOne();
@@ -86,6 +122,7 @@ fileInput.addEventListener('change', () => {
   setStatus('Lendo pacotes localmente. Os arquivos não são enviados para o servidor.');
   for (const file of accepted) {
     const id = nextId++;
+    sourceFiles.set(id, file);
     void file.arrayBuffer().then(bytes => {
       worker.postMessage({ type: 'inspect', id, fileName: file.name, bytes }, [bytes]);
     }).catch(error => {
@@ -193,6 +230,9 @@ function selectPackage(id: number): void {
   const item = results.find(entry => entry.id === id);
   if (!item) return;
   selectedId = id;
+  activeGeomPreview?.destroy();
+  activeGeomPreview = null;
+  previewStatus!.classList.remove('is-error');
   document.querySelectorAll<HTMLElement>('.package-card[data-id]').forEach(card => {
     card.classList.toggle('is-selected', card.dataset.id === String(id));
   });
@@ -262,10 +302,21 @@ function renderSelectedResources(): void {
     const id = document.createElement('small');
     id.textContent = resource.typeHex + ' · instance ' + resource.instance;
     main.append(heading, id);
+    const actions = document.createElement('div');
+    actions.className = 'resource-actions';
     const size = document.createElement('span');
     size.className = 'resource-size';
     size.textContent = formatBytes(resource.memorySize) + (resource.compressed ? ' · RefPack' : '');
-    row.append(main, size);
+    actions.append(size);
+    if (resource.typeId === 0x015a1849) {
+      const previewButton = document.createElement('button');
+      previewButton.type = 'button';
+      previewButton.className = 'button button-small geom-preview-button';
+      previewButton.textContent = 'Prévia 3D';
+      previewButton.addEventListener('click', () => requestGeomPreview(item.id, resource));
+      actions.append(previewButton);
+    }
+    row.append(main, actions);
     fragment.append(row);
   }
   resourceList!.append(fragment);
@@ -281,3 +332,43 @@ function renderSelectedResources(): void {
     resourceList!.append(note);
   }
 }
+
+
+async function requestGeomPreview(packageId: number, resource: Resource): Promise<void> {
+  const source = sourceFiles.get(packageId);
+  if (!source) {
+    previewStatus!.textContent = 'Selecione novamente o arquivo .package para abrir esta malha.';
+    previewStatus!.classList.add('is-error');
+    return;
+  }
+  activeGeomPreview?.destroy();
+  activeGeomPreview = null;
+  previewPanel!.replaceChildren();
+  const loading = document.createElement('div');
+  loading.className = 'preview-placeholder';
+  loading.textContent = 'Extraindo e interpretando a malha GEOM…';
+  previewPanel!.append(loading);
+  previewStatus!.classList.remove('is-error');
+  previewStatus!.textContent = 'Processamento local em segundo plano. Nenhum arquivo é enviado.';
+  try {
+    const bytes = await source.arrayBuffer();
+    worker.postMessage({
+      type: 'extract-geom',
+      id: packageId,
+      fileName: source.name,
+      resourceIndex: resource.index,
+      bytes
+    }, [bytes]);
+  } catch (error) {
+    previewStatus!.textContent = error instanceof Error ? error.message : 'Não foi possível reler o pacote.';
+    previewStatus!.classList.add('is-error');
+  }
+}
+
+window.addEventListener('pagehide', () => {
+  activeGeomPreview?.destroy();
+  worker.terminate();
+  for (const item of results) {
+    if (item.preview) URL.revokeObjectURL(item.preview);
+  }
+}, { once: true });
