@@ -1,12 +1,17 @@
 /// Dedicated worker for the independent The Sims 3 CAS pipeline.
 /// It does not import or call the legacy Sims 4 CC converter.
 type Request = { type: 'inspect'; id: number; fileName: string; bytes: ArrayBuffer };
+type WorkerContext = {
+  location: Location;
+  addEventListener(type: 'message', listener: (event: MessageEvent<Request>) => void): void;
+  postMessage(message: unknown, transfer?: Transferable[]): void;
+};
 type Sims3CasModule = {
   default: () => Promise<unknown>;
   inspect_package: (input: Uint8Array) => string;
   find_preview_image: (input: Uint8Array) => Uint8Array;
 };
-const scope = self as unknown as DedicatedWorkerGlobalScope;
+const scope = self as unknown as WorkerContext;
 let modulePromise: Promise<Sims3CasModule> | null = null;
 
 async function loadReader(): Promise<Sims3CasModule> {
