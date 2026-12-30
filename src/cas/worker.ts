@@ -39,7 +39,7 @@ scope.addEventListener('message', event => {
       if (request.type === 'extract-geom') {
         const resource = reader.extract_geom_resource(input, request.resourceIndex);
         const bytes = resource.buffer.slice(resource.byteOffset, resource.byteOffset + resource.byteLength) as ArrayBuffer;
-        scope.postMessage({ type: 'geom-complete', id: request.id, fileName: request.fileName, bytes }, [bytes]);
+        scope.postMessage({ type: 'geom-complete', id: request.id, fileName: request.fileName, resourceIndex: request.resourceIndex, bytes }, [bytes]);
         return;
       }
       const summary = JSON.parse(reader.inspect_package(input));
@@ -58,6 +58,7 @@ scope.addEventListener('message', event => {
       scope.postMessage({
         type: request.type === 'inspect' ? 'failure' : 'geom-failure',
         id: request.id,
+        ...(request.type === 'extract-geom' ? { resourceIndex: request.resourceIndex } : {}),
         fileName: request.fileName,
         message: error instanceof Error ? error.message : String(error)
       });
