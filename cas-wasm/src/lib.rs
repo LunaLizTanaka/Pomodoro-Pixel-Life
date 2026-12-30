@@ -257,6 +257,8 @@ fn extract_with_limit(data: &[u8], entry: &Entry, max_size: usize) -> Result<Vec
     }
     if entry.compressed {
         refpack_decompress(raw, entry.mem_size, max_size)
+    } else if raw.len() != entry.mem_size {
+        Err("resource_size_mismatch".into())
     } else {
         Ok(raw.to_vec())
     }
@@ -408,6 +410,12 @@ mod tests {
         let mut package = single_resource_package(GEOM, &[1, 2, 3], false);
         package[4..8].copy_from_slice(&1u32.to_le_bytes());
         assert_eq!(parse_package(&package).unwrap_err(), "unsupported_dbpf_version");
+    }
+
+    #[test]
+    fn extracts_an_uncompressed_geom_resource_by_index() {
+        let package = single_resource_package(GEOM, b"GEOM", false);
+        assert_eq!(extract_geom_resource(&package, 0).expect("GEOM resource"), b"GEOM");
     }
 
     #[test]
